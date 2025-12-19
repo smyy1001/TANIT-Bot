@@ -6,14 +6,19 @@ import unicodedata
 import requests
 from flask import Flask, request, jsonify
 from dotenv import load_dotenv
+from PIL import Image
+import hashlib
+
 
 # --- Configuration ---
 load_dotenv()
 app = Flask(__name__)
 
+# --- Webhook verification token and path ---
 VERIFY_TOKEN = "my_secret_bot_key_2025"
 WEBHOOK_PATH = "/webhook"
 
+# --- WhatsApp Business API config ---
 ACCESS_TOKEN = os.getenv("WHATSAPP_ACCESS_TOKEN", "YOUR_ACCESS_TOKEN")
 PHONE_NUMBER_ID = os.getenv("WHATSAPP_PHONE_NUMBER_ID", "YOUR_PHONE_NUMBER_ID")
 API_URL = f"https://graph.facebook.com/v24.0/{PHONE_NUMBER_ID}/messages"
@@ -107,6 +112,27 @@ def download_media(media_id, save_path_without_ext):
     return None
 
 
+def resize_image(file_path: str) -> str:
+    try:
+        img = Image.open(file_path)
+        width, height = img.size
+
+        # Instagram prefers 1:1 or 4:5 aspect ratio
+        if width != height and width / height != 4 / 5:
+            # Crop to 1:1 as a fallback
+            size = min(width, height)
+            left = (width - size) // 2
+            top = (height - size) // 2
+            img = img.crop((left, top, left + size, top + size))
+            resized_path = f"{file_path}_resized.jpg"
+            img.save(resized_path, "JPEG", quality=85)
+            return resized_path
+        return file_path
+    except Exception as e:
+        print(f"❌ Image resizing failed: {e}")
+        return file_path
+
+
 # --- Normalization for "tanit / tanıt" ---
 def normalize_magic_word(text: str) -> str:
     if not text:
@@ -149,21 +175,9 @@ def upload_to_cloudinary(file_path: str) -> str | None:
         print("❌ Cloudinary env vars missing.")
         return None
 
-    # Simple signed upload using basic auth style parameters (server-side).
-    # Cloudinary supports this upload method via their Upload API. :contentReference[oaicite:8]{index=8}
     upload_url = f"https://api.cloudinary.com/v1_1/{CLOUDINARY_CLOUD_NAME}/image/upload"
-
-    # Cloudinary "signed" upload typically uses an API secret signature for some params.
-    # For simplest “works now” approach, we can use the official SDK,
-    # but to keep dependencies minimal, we’ll do a basic upload that Cloudinary accepts
-    # with api_key + timestamp + signature.
-    #
-    # NOTE: This requires signing. We’ll implement signature with sha1.
-    import hashlib
-
+  
     timestamp = str(int(time.time()))
-    # We only sign parameters we send that require signing.
-    # Here we send timestamp only (plus optional folder).
     params_to_sign = f"timestamp={timestamp}{CLOUDINARY_API_SECRET}"
     signature = hashlib.sha1(params_to_sign.encode("utf-8")).hexdigest()
 
@@ -172,7 +186,7 @@ def upload_to_cloudinary(file_path: str) -> str | None:
         "api_key": CLOUDINARY_API_KEY,
         "timestamp": timestamp,
         "signature": signature,
-        # optional: "folder": "whatsapp_ig_bot"
+        "folder": "whatsapp_ig_bot"
     }
 
     try:
@@ -199,27 +213,23 @@ def ig_create_container(image_url: str, caption: str) -> str:
     Instagram'da paylaşılacak görsel için bir medya konteyneri oluşturur.
     IG_USER_ID: 17841479640224874 olmalı.
     """
-    # API uç noktası (v24.0 sürümü kullanılıyor)
     url = f"https://graph.facebook.com/v24.0/{IG_USER_ID}/media"
 
-    # Token'ı header içinde gönderiyoruz (Parsing hatalarını önlemek için en iyi yöntem)
     headers = {
         "Authorization": f"Bearer {IG_GRAPH_TOKEN}",
         "Content-Type": "application/json",
     }
 
-    # Meta'ya gönderilecek veri paketi
     payload = {"image_url": image_url, "caption": caption}
 
     try:
         print(f"🚀 Instagram konteyneri oluşturuluyor: {IG_USER_ID}")
         response = requests.post(url, headers=headers, json=payload, timeout=30)
 
-        # Hata varsa detaylarını yazdır
         if response.status_code != 200:
             print(f"❌ Konteyner oluşturma hatası! Statü: {response.status_code}")
             print(f"Hata Detayı: {response.text}")
-            response.raise_for_status()  # Hatayı fırlat ki ana döngüde yakalansın
+            response.raise_for_status() 
 
         result = response.json()
         creation_id = result.get("id")
@@ -256,6 +266,8 @@ def publish_last_image_to_instagram(from_number: str, caption: str):
     if not path or not os.path.exists(path):
         send_text(from_number, "Önce bir fotoğraf göndermelisin 🙂")
         return
+
+    path = resize_image(path)
 
     send_text(from_number, "Fotoğrafı yüklüyorum (1/2)...")
 
@@ -301,8 +313,6 @@ def process_incoming_message(message: dict):
             norm = normalize_magic_word(text)
             if norm == "tanit":
                 send_text(from_number, "Yaşasın! Sihir başlatılıyor...")
-                # Use last received image caption (optional). For now we post with a simple caption:
-                # You can also persist caption per-user similarly to last_image_path.
                 publish_last_image_to_instagram(from_number, caption="✨")
                 set_state(from_number, STATE_WAIT_IMAGE)
                 return
@@ -373,11 +383,10 @@ def verify_webhook():
 
     if mode == "subscribe" and token == VERIFY_TOKEN:
         print("✅ Webhook verified")
-        return challenge, 200  # must return raw challenge
+        return challenge, 200
     print("❌ Webhook verification failed")
     return "Forbidden", 403
 
 
 if __name__ == "__main__":
-    # port NOT set/changed here (kept default behavior)
-    app.run(debug=True)
+   app.run(debug=True)
