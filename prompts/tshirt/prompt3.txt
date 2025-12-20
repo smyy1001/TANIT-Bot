@@ -1,0 +1,29 @@
+You are given a reference image of the model wearing the T-shirt (this is IMAGE 2). 
+Use this reference image as the visual base and keep the same model, same pose, same T-shirt design, and the same colors.
+
+Subject: Full-body fashion advertisement of the model wearing the T-shirt with dynamic typography.
+Aspect Ratio: 1:1 Square.
+
+VISUALS:
+- Start from the reference photo (IMAGE 2) and enhance it into a finished ad.
+- The T-shirt design and colors must be 100% accurate, identical to the reference.
+- All text must be placed in areas that do NOT overlap, cover, touch, or interfere with the model’s face, body, or the T-shirt design.
+- The overall framing should stay full-body, but composition can be slightly adjusted for better layout.
+
+TYPOGRAPHY & DESIGN (THE "SHOW"):
+- Integrate professional, advertising-style text into the layout.
+- Text style: Modern, Bold, Editorial, Dynamic.
+- Text placement: Text may visually interact with the scene (e.g., behind or around the model), but must remain fully legible and must not sit on top of the face or T-shirt.
+
+TEXT CONTENT:
+1. Price: "Now ONLY $50" and "100$" with a crossed-out line (High Contrast/Color).
+
+
+
+QUALITY:
+- Cinematic lighting and professional color grading suitable for Instagram.
+- Ultra-sharp, 4K, commercial fashion photography look.
+- No artifacts, no distortions, no extra limbs, no weird body shapes.
+- Final result must look like a real high-end fashion brand advertisement based on the given IMAGE 2 reference.
+
+You MUST NOT alter, modify, move, duplicate, clone, transfer, re-draw, re-position, or replicate any part of the T-shirt design. The graphic must remain exactly in its original location and must NEVER be copied to another area of the shirt.

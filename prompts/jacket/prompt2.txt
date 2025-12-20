@@ -1,0 +1,23 @@
+Subject - Ultra-photorealistic three-quarter fashion photo of a model wearing the jacket
+Aspect Ratio - 1:1 Square (or 4:5 vertical)
+
+REFERENCE - IMAGE 2 (lighting + studio feel only)
+Use as style base only, NEVER duplicate.
+
+ABSOLUTE RULES -
+- NO TEXT
+- Framing - **THREE-QUARTER SHOT (AMERICAN SHOT)** - Framing MUST capture from **KNEES to HEAD**. Essential to show the pants/skirt area. Do not crop at waist.
+- Jacket must remain fully accurate - stitching, collar shape, pockets
+- DO NOT distort or modify jacket silhouette
+
+STYLING & OUTFIT (UNIVERSAL) -
+- **Jacket:** Worn OPEN (UNZIPPED) to show the inner layers clearly.
+- **Inner Top:** A solid, neutral-colored basic top (clean white, black, or soft grey) without prints or logos. Must compliment the jacket style automatically.
+- **Bottoms:** Simple, modern fashion trousers or dark denim in neutral tones (Black, Grey, or Navy) that fit any jacket style.
+- **Hair:** Natural loose styling, kept outside the collar to show jacket details.
+- **Pose:** Relaxed fashion stance, weight on one leg, 3/4 angle turn, hands slightly active (one in pocket or by side).
+
+PHOTOGRAPHY -
+- Lighting - Balanced studio lighting that highlights the jacket texture.
+- Background - { Blurred city depth-of-field} - AI chooses best match for jacket color.
+- Specs - 50mm Lens (Standard view), f/4.0 (for slight depth), ISO 100, 4K resolution, sharp focus on the jacket.

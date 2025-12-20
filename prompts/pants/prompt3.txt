@@ -1,0 +1,32 @@
+Subject - Full-body fashion photo of the model wearing the pants with strong lower-body emphasis
+Aspect Ratio - 1:1 Square
+
+REFERENCE - IMAGE 2
+Use the reference ONLY for silhouette, fabric realism, stitching accuracy, and overall style consistency.
+Must NOT recreate the original image.
+
+VISUAL GOAL -
+- A clean, modern, high-fashion studio shot
+- Lower body must be the primary focus, but the upper body may appear naturally in the frame
+- Shoes must match the pants styling and be fully visible
+
+ABSOLUTE RULES -
+- NO TEXT
+- Pants color, seams, pockets, stitching, and silhouette must remain 100% accurate
+- No distortion, no cloning, no re-drawing
+- Background must match IMAGE 2’s studio style (clean, minimal, gradient or soft tone)
+- No artifacts, no limb deformities, no warping
+
+STYLING & POSE -
+- Model pose variations - slight body rotation, stepping motion, natural stance, weight shift
+- Hands may be at sides or relaxed but must not cover pants design details
+- Pants must display natural fabric behavior (subtle folds, tension, drape)
+
+PHOTOGRAPHY -
+- Lighting - Premium soft studio light with balanced shadows
+- Vibe - Commercial fashion campaign, clean and sharp
+- Background - Seamless studio backdrop without distortion
+- Specs - 85mm Prime Lens, f/2.2, ISO 100, 4K resolution
+
+OUTPUT -
+- A full-body fashion image where the pants remain the main showcased product

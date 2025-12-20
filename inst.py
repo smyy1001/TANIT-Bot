@@ -1,392 +1,394 @@
 import os
-import re
 import time
 import threading
-import unicodedata
 import requests
+import subprocess
+import shutil
+import glob
+import hashlib
+import logging
+import sys
 from flask import Flask, request, jsonify
 from dotenv import load_dotenv
 from PIL import Image
-import hashlib
 
+# =========================
+# YAPILANDIRMA
+# =========================
 
-# --- Configuration ---
 load_dotenv()
 app = Flask(__name__)
 
-# --- Webhook verification token and path ---
 VERIFY_TOKEN = "my_secret_bot_key_2025"
 WEBHOOK_PATH = "/webhook"
 
-# --- WhatsApp Business API config ---
-ACCESS_TOKEN = os.getenv("WHATSAPP_ACCESS_TOKEN", "YOUR_ACCESS_TOKEN")
-PHONE_NUMBER_ID = os.getenv("WHATSAPP_PHONE_NUMBER_ID", "YOUR_PHONE_NUMBER_ID")
+ACCESS_TOKEN = os.getenv("WHATSAPP_ACCESS_TOKEN")
+PHONE_NUMBER_ID = os.getenv("WHATSAPP_PHONE_NUMBER_ID")
 API_URL = f"https://graph.facebook.com/v24.0/{PHONE_NUMBER_ID}/messages"
-MEDIA_API_URL = "https://graph.facebook.com/v24.0"
+MEDIA_API_URL = f"https://graph.facebook.com/v24.0/{PHONE_NUMBER_ID}/media"
+DOWNLOAD_API_URL = "https://graph.facebook.com/v24.0"
 
-# --- Instagram Graph API config ---
-IG_USER_ID = os.getenv("IG_USER_ID", "")
-IG_GRAPH_TOKEN = os.getenv("IG_GRAPH_TOKEN", "")
+IG_USER_ID = os.getenv("IG_USER_ID")
+IG_GRAPH_TOKEN = os.getenv("IG_GRAPH_TOKEN")
 GRAPH_VER = "v24.0"
 
-# --- Cloudinary config (fastest public hosting) ---
-CLOUDINARY_CLOUD_NAME = os.getenv("CLOUDINARY_CLOUD_NAME", "")
-CLOUDINARY_API_KEY = os.getenv("CLOUDINARY_API_KEY", "")
-CLOUDINARY_API_SECRET = os.getenv("CLOUDINARY_API_SECRET", "")
+CLOUDINARY_CLOUD_NAME = os.getenv("CLOUDINARY_CLOUD_NAME")
+CLOUDINARY_API_KEY = os.getenv("CLOUDINARY_API_KEY")
+CLOUDINARY_API_SECRET = os.getenv("CLOUDINARY_API_SECRET")
 
-# --- Per-user state (in-memory) ---
 STATE_WAIT_IMAGE = "WAIT_IMAGE"
-STATE_WAIT_MAGIC = "WAIT_MAGIC"
+STATE_WAIT_APPROVAL = "WAIT_APPROVAL"
 
-user_states = {}  # { from_number: state }
-user_states_lock = threading.Lock()
+user_states = {}
+state_lock = threading.Lock()
 
-last_image_path = {}  # { from_number: "/path/to/file.jpg" }
-last_image_lock = threading.Lock()
+# Terminal Log Ayarları
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)s | %(message)s",
+    handlers=[logging.StreamHandler(sys.stdout)],
+)
+logger = logging.getLogger(__name__)
+
+# =========================
+# YARDIMCI FONKSİYONLAR
+# =========================
 
 
-# --- Helper Function for Sending Messages ---
-def send_whatsapp_message(to_number, payload):
-    headers = {
-        "Authorization": f"Bearer {ACCESS_TOKEN}",
-        "Content-Type": "application/json",
+def compress_image(path, max_size_mb=4.8):
+    """WhatsApp 5MB sınırını aşmamak için resmi sıkıştırır."""
+    file_size = os.path.getsize(path) / (1024 * 1024)
+    if file_size <= max_size_mb:
+        return path
+
+    logger.info(
+        f"--- [SIKIŞTIRMA] {path} ({file_size:.2f}MB) çok büyük, işleniyor... ---"
+    )
+    img = Image.open(path)
+    if img.mode in ("RGBA", "P"):
+        img = img.convert("RGB")
+
+    compressed_path = path.replace(".", "_comp.")
+    img.save(compressed_path, "JPEG", quality=85, optimize=True)
+    return compressed_path
+
+
+def get_state(phone):
+    with state_lock:
+        return user_states.get(phone, STATE_WAIT_IMAGE)
+
+
+def set_state(phone, state):
+    with state_lock:
+        user_states[phone] = state
+
+
+def ensure_user_dirs(phone):
+    base = f"history/{phone}"
+    dirs = {
+        "base": base,
+        "incoming": f"{base}/incoming",
+        "output": f"{base}/output",
+        "logs": f"{base}/logs",
     }
-    try:
-        response = requests.post(API_URL, json=payload, headers=headers, timeout=15)
-        response.raise_for_status()
-        print(f"✅ Message sent to {to_number}. Status: {response.status_code}")
-        return response.json()
-    except requests.exceptions.RequestException as e:
-        print(f"❌ Failed to send message to {to_number}: {e}")
-        print(
-            f"Meta API Error Response: {e.response.text if e.response else 'No response'}"
-        )
-        return None
+    for d in dirs.values():
+        os.makedirs(d, exist_ok=True)
+    return dirs
 
 
-def send_text(to_number, text):
+# =========================
+# WHATSAPP ETKİLEŞİM
+# =========================
+
+
+def send_text(to, text):
+    logger.info(f"--- [LOG] WhatsApp Mesaj Gönderiliyor: {to} ---")
+    requests.post(
+        API_URL,
+        json={
+            "messaging_product": "whatsapp",
+            "to": to,
+            "type": "text",
+            "text": {"body": text},
+        },
+        headers={
+            "Authorization": f"Bearer {ACCESS_TOKEN}",
+            "Content-Type": "application/json",
+        },
+    )
+
+
+def send_interactive_buttons(to, body_text):
+    """Görseldeki gibi paylaş/iptal butonlarını gönderir."""
+    logger.info(f"--- [LOG] Buton Menüsü Gönderiliyor: {to} ---")
     payload = {
         "messaging_product": "whatsapp",
-        "to": to_number,
-        "type": "text",
-        "text": {"body": text},
+        "recipient_type": "individual",
+        "to": to,
+        "type": "interactive",
+        "interactive": {
+            "type": "button",
+            "body": {"text": body_text},
+            "action": {
+                "buttons": [
+                    {"type": "reply", "reply": {"id": "btn_share", "title": "Paylaş"}},
+                    {"type": "reply", "reply": {"id": "btn_cancel", "title": "İptal"}},
+                ]
+            },
+        },
     }
-    return send_whatsapp_message(to_number, payload)
-
-
-# --- Media download (kept) ---
-def download_media(media_id, save_path_without_ext):
-    # 1) Get temp media URL
-    url_request = f"{MEDIA_API_URL}/{media_id}"
-    headers = {"Authorization": f"Bearer {ACCESS_TOKEN}"}
-
-    media_url_response = requests.get(url_request, headers=headers, timeout=20)
-    if media_url_response.status_code != 200:
-        print(
-            f"❌ Failed to get media URL for ID {media_id}. Status: {media_url_response.status_code}"
-        )
-        print(f"Body: {media_url_response.text}")
-        return None
-
-    media_info = media_url_response.json()
-    download_url = media_info.get("url")
-    mime_type = media_info.get("mime_type", "application/octet-stream")
-    if not download_url:
-        print("❌ Download URL not found in media info.")
-        return None
-
-    # 2) Download
-    download_response = requests.get(download_url, headers=headers, timeout=40)
-    if download_response.status_code == 200:
-        file_extension = mime_type.split("/")[-1]
-        final_filename = f"{save_path_without_ext}.{file_extension}"
-        with open(final_filename, "wb") as f:
-            f.write(download_response.content)
-        print(f"✅ Media downloaded successfully to {final_filename}")
-        return final_filename
-
-    print(
-        f"❌ Failed to download media from URL. Status: {download_response.status_code}"
+    requests.post(
+        API_URL,
+        json=payload,
+        headers={
+            "Authorization": f"Bearer {ACCESS_TOKEN}",
+            "Content-Type": "application/json",
+        },
     )
-    print(f"Body: {download_response.text}")
-    return None
 
 
-def resize_image(file_path: str) -> str:
-    try:
-        img = Image.open(file_path)
-        width, height = img.size
+def upload_and_send_image(to, path):
+    """Resmi sıkıştırır, WhatsApp'a yükler ve kullanıcıya gönderir."""
+    safe_path = compress_image(path)
+    logger.info(
+        f"--- [LOG] WhatsApp Medya Yükleniyor: {os.path.basename(safe_path)} ---"
+    )
 
-        # Instagram prefers 1:1 or 4:5 aspect ratio
-        if width != height and width / height != 4 / 5:
-            # Crop to 1:1 as a fallback
-            size = min(width, height)
-            left = (width - size) // 2
-            top = (height - size) // 2
-            img = img.crop((left, top, left + size, top + size))
-            resized_path = f"{file_path}_resized.jpg"
-            img.save(resized_path, "JPEG", quality=85)
-            return resized_path
-        return file_path
-    except Exception as e:
-        print(f"❌ Image resizing failed: {e}")
-        return file_path
-
-
-# --- Normalization for "tanit / tanıt" ---
-def normalize_magic_word(text: str) -> str:
-    if not text:
-        return ""
-    t = unicodedata.normalize("NFKC", text).casefold().strip()
-    t = re.sub(r"[\s\W_]+", "", t, flags=re.UNICODE)
-    t = t.replace("ı", "i")
-    return t
-
-
-def get_user_dir(from_number: str) -> str:
-    dir_name = f"{from_number.replace('+', '')}_data"
-    os.makedirs(dir_name, exist_ok=True)
-    return dir_name
-
-
-def log_text(dir_name: str, text: str):
-    with open(os.path.join(dir_name, "message_log.txt"), "a", encoding="utf-8") as f:
-        f.write(f"[{time.ctime()}] TEXT: {text}\n")
-
-
-def log_image(dir_name: str, media_id: str, caption: str):
-    with open(os.path.join(dir_name, "message_log.txt"), "a", encoding="utf-8") as f:
-        f.write(f"[{time.ctime()}] IMAGE: ID={media_id}, Caption={caption}\n")
-
-
-def get_state(from_number: str) -> str:
-    with user_states_lock:
-        return user_states.get(from_number, STATE_WAIT_IMAGE)
-
-
-def set_state(from_number: str, state: str):
-    with user_states_lock:
-        user_states[from_number] = state
-
-
-# --- Cloudinary upload -> public HTTPS URL ---
-def upload_to_cloudinary(file_path: str) -> str | None:
-    if not (CLOUDINARY_CLOUD_NAME and CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET):
-        print("❌ Cloudinary env vars missing.")
-        return None
-
-    upload_url = f"https://api.cloudinary.com/v1_1/{CLOUDINARY_CLOUD_NAME}/image/upload"
-  
-    timestamp = str(int(time.time()))
-    params_to_sign = f"timestamp={timestamp}{CLOUDINARY_API_SECRET}"
-    signature = hashlib.sha1(params_to_sign.encode("utf-8")).hexdigest()
-
-    files = {"file": open(file_path, "rb")}
-    data = {
-        "api_key": CLOUDINARY_API_KEY,
-        "timestamp": timestamp,
-        "signature": signature,
-        "folder": "whatsapp_ig_bot"
-    }
-
-    try:
-        r = requests.post(upload_url, files=files, data=data, timeout=60)
-        r.raise_for_status()
-        j = r.json()
-        return j.get("secure_url")
-    except Exception as e:
-        print(f"❌ Cloudinary upload failed: {e}")
-        try:
-            print(getattr(e, "response", None).text)  # may be None
-        except Exception:
-            pass
-        return None
-    finally:
-        try:
-            files["file"].close()
-        except Exception:
-            pass
-
-
-def ig_create_container(image_url: str, caption: str) -> str:
-    """
-    Instagram'da paylaşılacak görsel için bir medya konteyneri oluşturur.
-    IG_USER_ID: 17841479640224874 olmalı.
-    """
-    url = f"https://graph.facebook.com/v24.0/{IG_USER_ID}/media"
-
-    headers = {
-        "Authorization": f"Bearer {IG_GRAPH_TOKEN}",
-        "Content-Type": "application/json",
-    }
-
-    payload = {"image_url": image_url, "caption": caption}
-
-    try:
-        print(f"🚀 Instagram konteyneri oluşturuluyor: {IG_USER_ID}")
-        response = requests.post(url, headers=headers, json=payload, timeout=30)
-
-        if response.status_code != 200:
-            print(f"❌ Konteyner oluşturma hatası! Statü: {response.status_code}")
-            print(f"Hata Detayı: {response.text}")
-            response.raise_for_status() 
-
-        result = response.json()
-        creation_id = result.get("id")
-        print(f"✅ Konteyner başarıyla oluşturuldu. ID: {creation_id}")
-        return creation_id
-
-    except requests.exceptions.RequestException as e:
-        print(f"❌ API isteği sırasında teknik bir hata oluştu: {e}")
-        return None
-
-
-def ig_publish_container(creation_id: str) -> dict:
-    url = f"https://graph.facebook.com/{GRAPH_VER}/{IG_USER_ID}/media_publish"
-    params = {"access_token": IG_GRAPH_TOKEN}
-    data = {"creation_id": creation_id}
-
-    r = requests.post(url, params=params, data=data, timeout=30)
-    if r.status_code != 200:
-        print("❌ ig_publish_container failed:", r.status_code, r.text)
-    r.raise_for_status()
-    return r.json()
-
-
-def publish_last_image_to_instagram(from_number: str, caption: str):
-    if not (IG_USER_ID and IG_GRAPH_TOKEN):
-        send_text(
-            from_number, "Instagram ayarları eksik: IG_USER_ID / IG_GRAPH_TOKEN yok."
+    with open(safe_path, "rb") as f:
+        r = requests.post(
+            MEDIA_API_URL,
+            headers={"Authorization": f"Bearer {ACCESS_TOKEN}"},
+            files={
+                "file": (os.path.basename(safe_path), f, "image/jpeg"),
+                "messaging_product": (None, "whatsapp"),
+            },
         )
-        return
 
-    with last_image_lock:
-        path = last_image_path.get(from_number)
+    data = r.json()
+    if "id" in data:
+        requests.post(
+            API_URL,
+            json={
+                "messaging_product": "whatsapp",
+                "to": to,
+                "type": "image",
+                "image": {"id": data["id"]},
+            },
+            headers={"Authorization": f"Bearer {ACCESS_TOKEN}"},
+        )
+        return True
+    logger.error(f"WhatsApp Medya Hatası: {data}")
+    return False
 
-    if not path or not os.path.exists(path):
-        send_text(from_number, "Önce bir fotoğraf göndermelisin 🙂")
-        return
 
-    path = resize_image(path)
+# =========================
+# İŞLEM SÜREÇLERİ
+# =========================
 
-    send_text(from_number, "Fotoğrafı yüklüyorum (1/2)...")
 
-    public_url = upload_to_cloudinary(path)
-    if not public_url:
-        send_text(from_number, "Cloudinary yükleme başarısız oldu. Loglara bak.")
-        return
+def run_query_script(phone):
+    dirs = ensure_user_dirs(phone)
+    log_path = f"{dirs['logs']}/4-query.log"
+    logger.info(f"--- [BAŞLATILIYOR] 4-query.py ({phone}) ---")
 
-    send_text(from_number, "Instagram post hazırlanıyor (2/2)...")
+    with open(log_path, "a") as f:
+        proc = subprocess.Popen(
+            ["python3", "4-query.py"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            bufsize=1,
+        )
+        for line in proc.stdout:
+            print(f"   [4-query LOG]: {line.strip()}")  # Real-time terminal log
+            f.write(line)
+            f.flush()
+        proc.wait()
+
+    logger.info(f"--- [BİTTİ] 4-query.py (Kod: {proc.returncode}) ---")
+    return proc.returncode == 0
+
+
+def publish_to_ig(phone, images):
+    """Instagram'a tek post (Single) veya çoklu post (Carousel) olarak yükler."""
+    logger.info(f"--- [INSTAGRAM] Paylaşım Başlatıldı: {len(images)} görsel ---")
+    file_path = "output/caption.txt"
+
+    with open(file_path, "r", encoding="utf-8") as file:
+        dosya_icerigi = file.read()
+    caption = dosya_icerigi.strip() if dosya_icerigi.strip() else "✨"
 
     try:
-        creation_id = ig_create_container(public_url, caption)
-        result = ig_publish_container(creation_id)
-        send_text(from_number, "✅ Paylaşıldı! Instagram'a post olarak bastım.")
-        print("✅ IG publish result:", result)
-    except requests.exceptions.RequestException as e:
-        err_text = e.response.text if getattr(e, "response", None) else str(e)
-        print("❌ IG publish failed:", err_text)
-        send_text(from_number, f"❌ Instagram paylaşımı başarısız: {err_text[:300]}")
-        return
+        if len(images) == 1:
+            url = upload_to_cloudinary(images[0])
+            res = requests.post(
+                f"https://graph.facebook.com/{GRAPH_VER}/{IG_USER_ID}/media",
+                json={
+                    "image_url": url,
+                    "caption": caption,
+                    "access_token": IG_GRAPH_TOKEN,
+                },
+            ).json()
+            container_id = res.get("id")
+        else:
+            item_ids = []
+            for img in images:
+                url = upload_to_cloudinary(img)
+                item_res = requests.post(
+                    f"https://graph.facebook.com/{GRAPH_VER}/{IG_USER_ID}/media",
+                    json={
+                        "image_url": url,
+                        "is_carousel_item": True,
+                        "access_token": IG_GRAPH_TOKEN,
+                    },
+                ).json()
+                if "id" in item_res:
+                    item_ids.append(item_res["id"])
 
+            container_res = requests.post(
+                f"https://graph.facebook.com/{GRAPH_VER}/{IG_USER_ID}/media",
+                json={
+                    "media_type": "CAROUSEL",
+                    "children": item_ids,
+                    "caption": caption,
+                    "access_token": IG_GRAPH_TOKEN,
+                },
+            ).json()
+            container_id = container_res.get("id")
 
-# --- Core processing per inbound message (runs in thread) ---
-def process_incoming_message(message: dict):
-    msg_type = message.get("type")
-    from_number = message.get("from")
-    if not from_number:
-        return
-
-    dir_name = get_user_dir(from_number)
-    state = get_state(from_number)
-
-    if msg_type == "text":
-        text = message.get("text", {}).get("body", "")
-        log_text(dir_name, text)
-        print(f"📝 Text saved: {text}")
-
-        if state == STATE_WAIT_IMAGE:
-            send_text(from_number, "Paylaşmak istediğin fotoğrafı gönder.")
-            return
-
-        if state == STATE_WAIT_MAGIC:
-            norm = normalize_magic_word(text)
-            if norm == "tanit":
-                send_text(from_number, "Yaşasın! Sihir başlatılıyor...")
-                publish_last_image_to_instagram(from_number, caption="✨")
-                set_state(from_number, STATE_WAIT_IMAGE)
-                return
-            else:
-                send_text(from_number, "Sihirli kelimeyi hatırlıyor musun???")
-                return
-
-        send_text(from_number, "Paylaşmak istediğin fotoğrafı gönder.")
-        return
-
-    elif msg_type == "image":
-        media_id = message.get("image", {}).get("id")
-        caption = message.get("image", {}).get("caption", "")
-
-        if media_id:
-            log_image(dir_name, media_id, caption)
-            print(f"🖼️ Image message received. Captured ID: {media_id}")
-
-            saved = download_media(
-                media_id, os.path.join(dir_name, f"image_{int(time.time())}")
+        if container_id:
+            requests.post(
+                f"https://graph.facebook.com/{GRAPH_VER}/{IG_USER_ID}/media_publish",
+                json={"creation_id": container_id, "access_token": IG_GRAPH_TOKEN},
             )
-            if saved:
-                with last_image_lock:
-                    last_image_path[from_number] = saved
-
-        set_state(from_number, STATE_WAIT_MAGIC)
-        send_text(from_number, "Sihirli kelimeyi hatırlıyor musun???")
-        return
-
-    else:
-        send_text(from_number, "Paylaşmak istediğin fotoğrafı gönder.")
-        return
+            logger.info("--- [INSTAGRAM] Başarıyla paylaşıldı! ---")
+            send_text(phone, "✅ Instagram paylaşımı tamamlandı!")
+        else:
+            raise Exception("Container ID alınamadı.")
+    except Exception as e:
+        logger.error(f"IG Hatası: {e}")
+        send_text(phone, f"❌ Paylaşım sırasında hata: {e}")
 
 
-# --- Incoming Message Endpoint ---
+def upload_to_cloudinary(path):
+    ts = str(int(time.time()))
+    sig = hashlib.sha1(f"timestamp={ts}{CLOUDINARY_API_SECRET}".encode()).hexdigest()
+    with open(path, "rb") as f:
+        r = requests.post(
+            f"https://api.cloudinary.com/v1_1/{CLOUDINARY_CLOUD_NAME}/image/upload",
+            data={"api_key": CLOUDINARY_API_KEY, "timestamp": ts, "signature": sig},
+            files={"file": f},
+        )
+    return r.json().get("secure_url")
+
+
+# =========================
+# ANA MESAJ İŞLEMCİSİ
+# =========================
+
+
+def process_message(msg):
+    phone = msg["from"]
+    msg_type = msg.get("type")
+    state = get_state(phone)
+
+    logger.info(
+        f"--- [MESAJ ALINDI] Tel: {phone} | Tip: {msg_type} | Durum: {state} ---"
+    )
+
+    # 1. FOTOĞRAF ALIMI
+    if msg_type == "image":
+        send_text(phone, "Görsel alındı, yapay zeka çalışıyor... ⏳")
+
+        # WhatsApp'tan indir
+        meta = requests.get(
+            f"{DOWNLOAD_API_URL}/{msg['image']['id']}",
+            headers={"Authorization": f"Bearer {ACCESS_TOKEN}"},
+        ).json()
+        img_data = requests.get(
+            meta["url"], headers={"Authorization": f"Bearer {ACCESS_TOKEN}"}
+        ).content
+
+        # test.jpeg'e kaydet (4-query için)
+        os.makedirs("images", exist_ok=True)
+        with open("images/test.jpeg", "wb") as f:
+            f.write(img_data)
+
+        # Kullanıcı geçmişine kaydet
+        dirs = ensure_user_dirs(phone)
+        shutil.copy(
+            "images/test.jpeg", f"{dirs['incoming']}/input_{int(time.time())}.jpeg"
+        )
+
+        # 4-query Çalıştır
+        if run_query_script(phone):
+            output_files = sorted(glob.glob("output/*.*"))
+            if not output_files:
+                send_text(phone, "❌ Görsel üretilemedi.")
+                return
+
+            # Kullanıcıya sonuçları gönder
+            for f in output_files:
+                shutil.copy(f, f"{dirs['output']}/{os.path.basename(f)}")
+                upload_and_send_image(phone, f)
+
+            # Etkileşimli Butonları Gönder
+            send_interactive_buttons(
+                phone,
+                "Görseller hazır! 👆\nBunları Instagram'da tek bir post olarak paylaşmak ister misin?",
+            )
+            set_state(phone, STATE_WAIT_APPROVAL)
+        else:
+            send_text(phone, "❌ İşlem sırasında bir hata oluştu.")
+
+    # 2. BUTON TIKLAMASI (INTERACTIVE)
+    elif msg_type == "interactive":
+        selection = msg["interactive"]["button_reply"]["id"]
+
+        if state == STATE_WAIT_APPROVAL:
+            if selection == "btn_share":
+                dirs = ensure_user_dirs(phone)
+                images = sorted(glob.glob(f"{dirs['output']}/*.*"))
+                send_text(phone, "Instagram'a yükleniyor... ⏳")
+                publish_to_ig(phone, images)
+            else:
+                send_text(phone, "İptal edildi. İyi günler 🌸")
+
+            set_state(phone, STATE_WAIT_IMAGE)
+
+    # 3. YAZI (Failsafe)
+    elif msg_type == "text":
+        send_text(phone, "Lütfen yeni bir işlem için fotoğraf gönderin. 📷")
+
+
+# =========================
+# FLASK YOLLARI
+# =========================
+
+
 @app.route(WEBHOOK_PATH, methods=["POST"])
-def receive_message():
+def webhook():
     data = request.get_json(silent=True) or {}
 
-    res = jsonify({"status": "ok"})
-    res.status_code = 200
-
-    def background_handler(payload):
+    def bg():
         try:
-            if payload.get("object") != "whatsapp_business_account":
-                return
-
-            entry0 = (payload.get("entry") or [{}])[0]
-            changes0 = (entry0.get("changes") or [{}])[0]
-            value = changes0.get("value") or {}
-
-            messages = value.get("messages") or []
-            for msg in messages:
-                process_incoming_message(msg)
-
+            val = data["entry"][0]["changes"][0]["value"]
+            msgs = val.get("messages", [])
+            for m in msgs:
+                process_message(m)
         except Exception as e:
-            print(f"Error processing message payload: {e}")
+            logger.error(f"Webhook hatası: {e}")
 
-    threading.Thread(target=background_handler, args=(data,), daemon=True).start()
-    return res
+    threading.Thread(target=bg, daemon=True).start()
+    return jsonify({"status": "ok"}), 200
 
 
 @app.route(WEBHOOK_PATH, methods=["GET"])
-def verify_webhook():
-    mode = request.args.get("hub.mode")
-    token = request.args.get("hub.verify_token")
-    challenge = request.args.get("hub.challenge")
-
-    if mode == "subscribe" and token == VERIFY_TOKEN:
-        print("✅ Webhook verified")
-        return challenge, 200
-    print("❌ Webhook verification failed")
+def verify():
+    if request.args.get("hub.verify_token") == VERIFY_TOKEN:
+        return request.args.get("hub.challenge"), 200
     return "Forbidden", 403
 
 
 if __name__ == "__main__":
-   app.run(debug=True)
+    app.run(port=5000, debug=False)

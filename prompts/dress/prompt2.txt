@@ -1,0 +1,26 @@
+Subject - Ultra-photorealistic full-body fashion photo of a model wearing the dress
+Aspect Ratio - 1:1 Square (or 2:3 vertical for tall dresses)
+
+REFERENCE - IMAGE 2 (model wearing the dress)
+Use this reference image ONLY for color accuracy, fabric texture, silhouette accuracy, and design placement.
+Maintain the same model identity, hairstyle, and overall aesthetic — but DO NOT duplicate the image.
+
+ABSOLUTE RULES (CRITICAL) -
+- NO TEXT
+- **FULL-BODY SHOT MANDATORY:** Model must be shown completely from head to toes.
+- **Shoes MUST be visible** and complete the look elegantly.
+- DO NOT crop at the knees or waist.
+- DO NOT change the dress color, print, pattern, silhouette, or graphics.
+- DO NOT distort the dress design or clone neckline shadows or stitching.
+
+STYLING & POSE (UNIVERSAL) -
+- **Shoes:** Minimalist and universally flattering footwear. Nude/skin-tone stiletto heels or simple metallic strappy sandals that elongate the legs and do not distract from the dress itself.
+- **Accessories:** Minimal fine jewelry (small earrings or a thin bracelet) only if it suits the dress style, otherwise no jewelry.
+- **Pose:** Elegant high-fashion stance. One leg slightly forward to create a long line. One hand relaxed by the side, the other softly touching a hip or holding a fold of the dress gently to show fabric movement and drape.
+- **Fabric Physics:** The dress must flow and drape naturally based on its material (e.g., silk flows, structured cotton holds shape) with realistic gravity.
+
+PHOTOGRAPHY -
+- Vibe - Premium fashion catalog / high-end commercial campaign.
+- Lighting - Soft, flattering professional studio lighting that emphasizes the fabric's sheen or texture.
+- Background - {Clean luxury bright minimalist interior with marble elements, Softly blurred upscale garden terrace at golden hour, High-end seamless gradient studio backdrop in neutral tone}
+- Specs - 50mm or 85mm Prime Lens (for flattering compression), f/2.8, ISO 100, 4K resolution, sharp focus on the entire dress.

@@ -1,0 +1,25 @@
+Subject: Ultra-photorealistic **upper-body** fashion photo of a model wearing the T-shirt.
+Aspect Ratio: 1:1 Square.
+
+ABSOLUTE RULES (CRITICAL):
+- NO TEXT.
+- Model must be shown **ONLY from the waist up**.
+- Do NOT show legs, feet, or full-body framing.
+- Do NOT zoom out enough to create a full-body composition.
+- Keep the framing strictly upper-body (waist to head).
+- DO NOT change the T-shirt color, design, or graphic.
+- DO NOT clone collar details (stitching/shadows) onto the torso. Keep the torso clean.
+
+STYLING & POSE:
+- Outfit: T-shirt + the upper part of premium-fitting pants/jeans may be slightly visible at the waist.
+- Pose: Natural, confident, modern fashion pose.
+- Fit: T-shirt graphic conforms naturally to fabric folds but is not distorted.
+
+PHOTOGRAPHY:
+- Vibe: High-end fashion catalog.
+- Lighting: Professional soft studio light with realistic shadows.
+- Background: Use a clean, solid, seamless studio background with perfect straight vertical lines, no bending, no warping, no architectural shapes, no random walls, and no distorted structures. Background must be simple, minimal, uniform, and geometry-stable.
+- Specs: 85mm Prime Lens, f/1.8, ISO 100, 4K resolution.
+
+You MUST NOT alter, modify, move, duplicate, clone, transfer, re-draw, re-position, or replicate any part of the T-shirt design. The graphic must remain exactly in its original location and must NEVER be copied to another area of the shirt.
+

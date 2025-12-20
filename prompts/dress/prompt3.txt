@@ -1,0 +1,27 @@
+Subject - Full-body fashion advertisement of the model wearing the dress with dynamic typography
+Aspect Ratio - 1:1 Square
+
+REFERENCE - IMAGE 2 (model wearing the dress)
+Use this image as the visual base and keep the same model, same pose, same dress design, and the same colors
+
+VISUALS -
+- Start from IMAGE 2 and enhance it into a finished ad
+- The dress design and colors must remain 100% accurate
+- Text must NOT overlap, cover, touch, or interfere with the model’s face, body, or the dress design
+- Full-body framing must be maintained but may be slightly adjusted for better layout
+
+TYPOGRAPHY & DESIGN (THE SHOW) -
+- Style - Modern, Bold, Editorial, Dynamic
+- Text may interact with the scene (behind or around the model) but must remain fully legible
+- Text must NOT sit on top of the model or the dress
+
+TEXT CONTENT -
+- Now ONLY $50
+- 100$ (crossed-out)
+
+QUALITY -
+- Cinematic lighting and professional Instagram-style color grading
+- Ultra-sharp, 4K, commercial fashion photography quality
+- No artifacts, no distortions, no extra limbs, no body warping
+- Final result must look like a real high-end fashion brand advertisement
+- The dress design must remain exactly in its original location and must NEVER be moved, duplicated, redrawn, or replicated

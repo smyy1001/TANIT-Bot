@@ -1,0 +1,25 @@
+Subject - Ultra-photorealistic lower-body fashion photo of a model wearing the pants
+Aspect Ratio - 1:1 Square (or 4:5 vertical)
+
+REFERENCE - IMAGE 2 (model wearing the pants)
+Use this reference ONLY for color accuracy, fabric texture, silhouette shape, and design placement.
+
+ABSOLUTE RULES (CRITICAL) -
+- NO TEXT
+- Framing - **WAIST TO FEET ONLY**. The shot must capture the full length of the pants including shoes.
+- **Waistband Visibility:** The upper garment MUST NOT cover the waistband of the pants.
+- DO NOT crop above the waist or below the feet.
+- DO NOT change pants color, stitching, seams, or pocket placements.
+- DO NOT distort the pants design or clone waistband shadows.
+
+STYLING & OUTFIT (UNIVERSAL) -
+- **Top:** A simple, neutral-colored basic t-shirt (White, Black, or Grey). **CRITICAL: The top must be slightly tucked in or cropped** to ensure the pants' waistband and pockets are fully visible.
+- **Shoes:** High-quality minimal sneakers (clean white) or neutral boots. AI should choose the footwear that best fits the pants' style (casual vs. formal) but keep it monochrome and distraction-free.
+- **Pose:** Natural standing pose with a slight stride or weight shift to one leg. This creates realistic fabric folds and shows the fit.
+- **Fabric Physics:** Pants must drape naturally with gravity. Avoid stiff looking fabric.
+
+PHOTOGRAPHY -
+- Vibe - High-end e-commerce fashion look.
+- Lighting - Soft lighting positioned to highlight the texture and depth of the fabric folds.
+- Background - {Modern concrete industrial floor and wall, Blurred urban street pavement, Clean neutral studio backdrop with floor shadow}
+- Specs - 85mm Prime Lens (flattering compression), f/2.8, ISO 100, 4K resolution, focus sharp on the fabric texture.

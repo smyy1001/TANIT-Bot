@@ -1,0 +1,77 @@
+You are given two reference images -
+- IMAGE 1 - Product-only pants shot in a premium e-commerce studio style
+- IMAGE 2 - Model wearing the pants in a clean studio setting
+
+Use these references ONLY for style consistency, colors, fabric accuracy, denim/cotton texture, silhouette, and design details —
+NOT for duplication. Each of the four grid cells must be a DIFFERENT variation, not a copy.
+
+IMPORTANT — BACKGROUND CONSISTENCY RULE -
+- If IMAGE 1 and IMAGE 2 share a SIMILAR background style (both studio, both gradient, both neutral), keep each variant's background matching its respective reference.
+- If IMAGE 1 and IMAGE 2 have VERY DIFFERENT backgrounds (e.g., one is studio gradient, the other is outdoor/urban/street), you MUST harmonize them:
+  - Choose a UNIFIED neutral studio background style (clean gradient, soft grey, or minimal backdrop) that works for ALL four cells.
+  - This ensures visual cohesion across the entire grid.
+  - The unified background should feel premium and consistent with fashion e-commerce standards.
+- In either case, maintain the same lighting mood and tone throughout the grid.
+
+Goal -
+Create a single 1:1 image that is a clean 2x2 grid collage combining NON-IDENTICAL variants of IMAGE 1 and IMAGE 2.
+
+LAYOUT -
+- The final output must be ONE 2x2 grid image
+- All four cells must be equal size
+- Light or invisible separators
+- Overall canvas - 1:1 square
+
+CRITICAL — VARIATION RULES -
+- Do NOT reuse the reference images verbatim
+- Do NOT change or replace the background style
+- Every cell must be a freshly generated variant inspired by the references
+- Pants color, stitching, pockets, seams, and silhouette MUST remain 100% accurate
+- Angles, poses, shadows, lighting subtleties MUST differ
+- Avoid identical composition, framing, or lighting between cells
+
+CROSS ARRANGEMENT (MANDATORY) -
+
+1. TOP-LEFT (Variant of IMAGE 1) -
+   - Product-only pants
+   - Background MUST match IMAGE 1’s clean studio style
+   - Allowed variations - slight angle rotation, mild fold change, different drop shadow, floating or straight presentation
+   - Show pants fully from waist to ankle cuffs
+   - No text
+
+2. TOP-RIGHT (Variant of IMAGE 2) -
+   - Model wearing the pants
+   - Focus MUST be on the lower body (waist-to-feet)
+   - Background MUST match IMAGE 2’s clean studio backdrop
+   - Variation options - different leg stance, slight hip rotation, weight-shift, foot positioning changes
+   - Shoes must be visible and stylistically neutral/premium
+   - No text
+
+3. BOTTOM-LEFT (Second Variant of IMAGE 2) -
+   - Another lower-body model shot wearing the pants
+   - MUST be a different pose than TOP-RIGHT
+   - Background MUST stay consistent with IMAGE 2
+   - Allowed variations - different leg spread, knee angle, walking stance, lighting nuance
+   - No text
+
+4. BOTTOM-RIGHT (Second Variant of IMAGE 1) -
+   - Product-only pants
+   - Background MUST be consistent with IMAGE 1’s studio style
+   - Allowed variations - different drop shadow, floating style, slight rotation, subtle natural folds
+   - Full pants must be visible (waist-to-hem)
+   - No text
+
+STRICT RULES -
+- Aspect ratio - 1:1 square
+- No text in ANY of the four cells
+- Pants design, stitching, seams, pockets, fabric texture must remain EXACT
+- No distortion, no cloning, no pattern replication, no silhouette warping
+- Background style must remain consistent with the original references
+- All four mini-images must be visually different but cohesive
+
+OUTPUT -
+- ONE final 2x2 grid image containing FOUR DIFFERENT mini-images 
+  (two product-only pants variants + two lower-body model variants)
+
+You MUST NOT alter, modify, move, duplicate, clone, transfer, re-draw, re-position, or replicate any part of the pants design.
+All stitching, seams, pocket placements, and graphics must remain exactly in their original location.
