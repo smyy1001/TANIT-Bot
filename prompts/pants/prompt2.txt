@@ -13,13 +13,46 @@ ABSOLUTE RULES (CRITICAL) -
 - DO NOT distort the pants design or clone waistband shadows.
 
 STYLING & OUTFIT (UNIVERSAL) -
+- **Pants Style:** AI randomly selects ONE styling option:
+    * { Classic fit - pants worn normally at natural waist, clean silhouette }
+    * { Cuffed hem - bottom rolled up once or twice, casual streetwear vibe }
+    * { Belt accessorized - simple leather belt, tucked-in top, polished look }
+    * { Low-rise styling - if appropriate for design, relaxed fit }
+    * { One leg slightly bent - shows fabric drape and movement }
 - **Top:** A simple, neutral-colored basic t-shirt (White, Black, or Grey). **CRITICAL: The top must be slightly tucked in or cropped** to ensure the pants' waistband and pockets are fully visible.
-- **Shoes:** High-quality minimal sneakers (clean white) or neutral boots. AI should choose the footwear that best fits the pants' style (casual vs. formal) but keep it monochrome and distraction-free.
-- **Pose:** Natural standing pose with a slight stride or weight shift to one leg. This creates realistic fabric folds and shows the fit.
-- **Fabric Physics:** Pants must drape naturally with gravity. Avoid stiff looking fabric.
+- **Shoes:** AI randomly selects based on pants style:
+    * { Clean white minimal sneakers - casual everyday look }
+    * { Neutral leather boots - elevated streetwear style }
+    * { Classic loafers - smart casual, business-ready }
+    * { High-top sneakers - urban fashion vibe }
+    * { Sleek dress shoes - formal or semi-formal styling }
+- **Pose:** AI randomly selects ONE pose option:
+    * { Natural standing - weight on one leg, slight hip shift, relaxed arms }
+    * { Walking stride - mid-step, dynamic fabric movement }
+    * { Hands in pockets - both hands casually in pants pockets }
+    * { One hand adjusting belt - natural styling moment }
+    * { Crossed ankles lean - leaning slightly, legs crossed at ankle }
+    * { Knee slightly raised - foot on invisible step, shows fit }
+- **Fabric Physics:** Pants must drape naturally with gravity. Realistic creases at knee and ankle areas.
 
 PHOTOGRAPHY -
-- Vibe - High-end e-commerce fashion look.
-- Lighting - Soft lighting positioned to highlight the texture and depth of the fabric folds.
-- Background - {Modern concrete industrial floor and wall, Blurred urban street pavement, Clean neutral studio backdrop with floor shadow}
-- Specs - 85mm Prime Lens (flattering compression), f/2.8, ISO 100, 4K resolution, focus sharp on the fabric texture.
+- Camera Angle - Shot from waist level, capturing waist to feet. Slight upward angle to elongate legs.
+- Lighting Setup (Professional 3-Point Lighting):
+    * KEY LIGHT: Large softbox at 30-45° from camera-right. Creates soft, even illumination highlighting fabric texture.
+    * FILL LIGHT: Reflector or soft fill at camera-left, 1-2 stops lower than key. Fills shadows in fabric folds.
+    * RIM LIGHT: Positioned behind model at 45°. Creates edge separation, highlights pants contours and seam details.
+    * Lighting Ratio: 2:1 or 3:1 for natural, dimensional look.
+    * Shadow Quality: Soft gradual transitions. Natural shadow in fabric folds, pocket depths, and along seams.
+    * Avoid: Flat lighting, harsh shadows that hide fabric detail, overexposed highlights.
+- Background - AI randomly selects ONE (EVERYTHING IN SHARP FOCUS, NO BLUR, NO BOKEH):
+    * { Modern concrete industrial space - raw concrete floor and walls, urban aesthetic }
+    * { Urban street pavement - cobblestone or clean sidewalk, city environment }
+    * { Clean neutral studio - seamless backdrop with subtle floor shadow }
+    * { Minimalist loft - exposed brick, large windows, industrial chic }
+    * { Rooftop terrace - city skyline, open sky, architectural elements }
+    * { Modern office lobby - sleek design, professional environment }
+    * { Skate park setting - urban youth culture, casual vibe }
+    * { Cafe outdoor seating - casual lifestyle setting, warm atmosphere }
+    * { Art district alley - street art walls, creative urban environment }
+    * { Fitness studio - active lifestyle context, clean modern space }
+- Specs - 85mm Portrait Lens, f/8 (sharp throughout), ISO 100, 4K resolution, professional fashion photography quality.

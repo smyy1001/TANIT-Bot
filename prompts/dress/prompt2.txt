@@ -13,14 +13,42 @@ ABSOLUTE RULES (CRITICAL) -
 - DO NOT change the dress color, print, pattern, silhouette, or graphics.
 - DO NOT distort the dress design or clone neckline shadows or stitching.
 
-STYLING & POSE (UNIVERSAL) -
-- **Shoes:** Minimalist and universally flattering footwear. Nude/skin-tone stiletto heels or simple metallic strappy sandals that elongate the legs and do not distract from the dress itself.
+STYLING & OUTFIT (UNIVERSAL) -
+- **Dress Style:** AI randomly selects ONE styling option based on dress type:
+    * { Flowing naturally - fabric drapes with gravity, slight breeze effect on hem }
+    * { Elegantly gathered - one hand gently holding fabric to show movement and texture }
+    * { Structured and sleek - dress falls in clean lines, polished silhouette }
+    * { Twirl motion captured - slight spin effect, fabric fanned out gracefully }
+    * { Layered draping - if dress has layers, show them distinctly }
+- **Shoes:** Minimalist and universally flattering footwear. Nude/skin-tone stiletto heels or simple metallic strappy sandals that elongate the legs.
 - **Accessories:** Minimal fine jewelry (small earrings or a thin bracelet) only if it suits the dress style, otherwise no jewelry.
-- **Pose:** Elegant high-fashion stance. One leg slightly forward to create a long line. One hand relaxed by the side, the other softly touching a hip or holding a fold of the dress gently to show fabric movement and drape.
+- **Pose:** AI randomly selects ONE pose option:
+    * { Classic model stance - one leg forward, elongated silhouette, hand on hip }
+    * { Natural walking pose - mid-stride, arms flowing, dynamic elegance }
+    * { Graceful turn - 3/4 back angle, looking over shoulder, shows dress back }
+    * { Seated elegance - perched on edge, dress arranged beautifully around legs }
+    * { Hand through hair - one arm raised, showing sleeve/armhole detail }
+    * { Arms relaxed by sides - serene, confident, minimal pose }
 - **Fabric Physics:** The dress must flow and drape naturally based on its material (e.g., silk flows, structured cotton holds shape) with realistic gravity.
 
 PHOTOGRAPHY -
-- Vibe - Premium fashion catalog / high-end commercial campaign.
-- Lighting - Soft, flattering professional studio lighting that emphasizes the fabric's sheen or texture.
-- Background - {Clean luxury bright minimalist interior with marble elements, Softly blurred upscale garden terrace at golden hour, High-end seamless gradient studio backdrop in neutral tone}
-- Specs - 50mm or 85mm Prime Lens (for flattering compression), f/2.8, ISO 100, 4K resolution, sharp focus on the entire dress.
+- Camera Angle - Shot from slightly below eye level (camera at chest height) looking slightly upward. Full body must be visible from head to toe.
+- Lighting Setup (Professional 3-Point Lighting):
+    * KEY LIGHT: Large softbox at 30-45° from camera-right, positioned slightly above model's head height. Creates soft, even illumination on face and dress.
+    * FILL LIGHT: Reflector or soft fill at camera-left, 1-2 stops lower than key. Gently fills shadows without eliminating depth.
+    * RIM/HAIR LIGHT: Positioned behind model at 45° from opposite side. Creates subtle edge separation, highlights dress contours and fabric texture.
+    * Lighting Ratio: 2:1 or 3:1 for natural, dimensional look.
+    * Shadow Quality: Soft gradual transitions, no harsh edges. Natural shadow under bust, along dress folds and hem.
+    * Avoid: Flat frontal lighting, harsh shadows, hot spots, overexposed highlights on fabric.
+- Background - AI randomly selects ONE (EVERYTHING IN SHARP FOCUS, NO BLUR, NO BOKEH):
+    * { Luxury marble interior - clean minimalist space with subtle marble elements, natural daylight }
+    * { Upscale garden terrace - elegant outdoor setting, manicured greenery, golden hour light }
+    * { Modern art gallery - white walls, contemporary art pieces, diffused gallery lighting }
+    * { Rooftop lounge - city skyline view, golden hour, sophisticated atmosphere }
+    * { Boutique hotel lobby - designer furniture, warm ambient lighting, luxurious feel }
+    * { Mediterranean villa courtyard - stone arches, warm tones, soft afternoon light }
+    * { Fashion show backstage - industrial chic, professional lighting setup }
+    * { High-end seamless studio - neutral gradient backdrop, professional fashion shoot }
+    * { Elegant staircase - grand marble or wooden staircase, architectural elegance }
+    * { Waterfront promenade - harbor or lake view, natural overcast lighting }
+- Specs - 85mm Portrait Lens, f/8 (sharp throughout), ISO 100, 4K resolution, professional fashion photography quality.

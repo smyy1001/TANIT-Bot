@@ -3,6 +3,7 @@ import base64
 import json
 import sys
 import argparse
+import random
 from pathlib import Path
 
 # =========================
@@ -18,9 +19,21 @@ GEN_IMAGE_URL = f"https://generativelanguage.googleapis.com/v1beta/models/{GEN_I
 CLASSIFY_MODEL = "gemini-2.0-flash-exp"
 CLASSIFY_URL = f"https://generativelanguage.googleapis.com/v1beta/models/{CLASSIFY_MODEL}:generateContent?key={API_KEY}"
 
-DEFAULT_CLOTH_IMAGE = "images/test.jpeg"
-MODEL_IMAGE_MALE = "model/model_male.png"
-MODEL_IMAGE_FEMALE = "model/model_female.png"
+DEFAULT_CLOTH_IMAGE = "clothes_sample/dress.png"
+
+# Model image lists (4 models per gender for random selection)
+MODEL_IMAGES_MALE = [
+    "model/model_male1.png",
+    "model/model_male2.png",
+    "model/model_male3.png",
+    "model/model_male4.png",
+]
+MODEL_IMAGES_FEMALE = [
+    "model/model_female1.png",
+    "model/model_female2.png",
+    "model/model_female3.png",
+    "model/model_female4.png",
+]
 
 # Clothing classes (easily extendable)
 CLASS_LABELS = ["tshirt", "dress", "pants", "jacket"]
@@ -429,8 +442,8 @@ def run_pipeline_for_model(
     """
     # Output file names with optional gender suffix
     suffix = f"_{gender_suffix}" if gender_suffix else ""
-    IMAGE1_OUT = output_dir / f"image1_product{suffix}.png"
-    IMAGE2_OUT = output_dir / f"image2_model{suffix}.png"
+    IMAGE1_OUT = output_dir / f"image2_product{suffix}.png"
+    IMAGE2_OUT = output_dir / f"image1_model{suffix}.png"
     IMAGE3_OUT = output_dir / f"image3_instagram_ad{suffix}.png"
     IMAGE4_OUT = output_dir / f"image4_grid_overview{suffix}.png"
 
@@ -579,21 +592,26 @@ if __name__ == "__main__":
 
     # -----------------------------
     # DETERMINE MODEL IMAGE(S) BASED ON GENDER
+    # Randomly select one model from the available 4 models per gender
     # -----------------------------
     if gender == "male":
-        model_images = [(MODEL_IMAGE_MALE, "")]
-        print(f"🧍 Using male model: {MODEL_IMAGE_MALE}")
+        selected_model = random.choice(MODEL_IMAGES_MALE)
+        model_images = [(selected_model, "")]
+        print(f"🎲 Randomly selected male model: {selected_model}")
     elif gender == "female":
-        model_images = [(MODEL_IMAGE_FEMALE, "")]
-        print(f"🧍 Using female model: {MODEL_IMAGE_FEMALE}")
+        selected_model = random.choice(MODEL_IMAGES_FEMALE)
+        model_images = [(selected_model, "")]
+        print(f"🎲 Randomly selected female model: {selected_model}")
     else:  # unisex
+        selected_male = random.choice(MODEL_IMAGES_MALE)
+        selected_female = random.choice(MODEL_IMAGES_FEMALE)
         model_images = [
-            (MODEL_IMAGE_MALE, "male"),
-            (MODEL_IMAGE_FEMALE, "female"),
+            (selected_male, "male"),
+            (selected_female, "female"),
         ]
-        print(f"🧍 Using both models (unisex):")
-        print(f"   - Male: {MODEL_IMAGE_MALE}")
-        print(f"   - Female: {MODEL_IMAGE_FEMALE}")
+        print(f"🎲 Randomly selected models (unisex):")
+        print(f"   - Male: {selected_male}")
+        print(f"   - Female: {selected_female}")
 
     # -----------------------------
     # RUN PIPELINE FOR EACH MODEL
