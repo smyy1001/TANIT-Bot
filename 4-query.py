@@ -19,7 +19,7 @@ GEN_IMAGE_URL = f"https://generativelanguage.googleapis.com/v1beta/models/{GEN_I
 CLASSIFY_MODEL = "gemini-2.0-flash-exp"
 CLASSIFY_URL = f"https://generativelanguage.googleapis.com/v1beta/models/{CLASSIFY_MODEL}:generateContent?key={API_KEY}"
 
-DEFAULT_CLOTH_IMAGE = "clothes_sample/dress.png"
+DEFAULT_CLOTH_IMAGE = "images/test.jpeg"
 
 # Model image lists (4 models per gender for random selection)
 MODEL_IMAGES_MALE = [
@@ -466,7 +466,7 @@ def run_pipeline_for_model(
             )
         else:
             # For female in unisex, use the male product image
-            results["image1"] = str(output_dir / "image1_product_male.png")
+            results["image1"] = str(output_dir / "image2_product_male.png")
 
         # IMAGE 2
         print(
@@ -493,7 +493,7 @@ def run_pipeline_for_model(
         img1_for_grid = (
             results["image1"]
             if gender_suffix != "female"
-            else str(output_dir / "image1_product_male.png")
+            else str(output_dir / "image2_product_male.png")
         )
         results["image4"] = generate_image(
             prompt_path=f"{prompt_dir}/prompt4.txt",
