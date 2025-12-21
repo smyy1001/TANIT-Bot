@@ -42,7 +42,11 @@ STATE_WAIT_APPROVAL = "WAIT_APPROVAL"
 user_states = {}
 state_lock = threading.Lock()
 
-# Terminal Log Ayarları
+# Global Klasörleri Hazırla
+os.makedirs("images", exist_ok=True)
+os.makedirs("output", exist_ok=True)
+os.makedirs("logs", exist_ok=True)
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s | %(levelname)s | %(message)s",
@@ -55,22 +59,30 @@ logger = logging.getLogger(__name__)
 # =========================
 
 
+def clear_global_dirs():
+    """Yeni bir işlem başlamadan önce global klasörleri temizler."""
+    for folder in ["images", "output"]:
+        for filename in os.listdir(folder):
+            file_path = os.path.join(folder, filename)
+            try:
+                if os.path.isfile(file_path) or os.path.islink(file_path):
+                    os.unlink(file_path)
+                elif os.path.isdir(file_path):
+                    shutil.rmtree(file_path)
+            except Exception as e:
+                logger.error(f"Temizlik hatası ({file_path}): {e}")
+
+
 def compress_image(path, max_size_mb=4.8):
-    """WhatsApp 5MB sınırını aşmamak için resmi sıkıştırır."""
     file_size = os.path.getsize(path) / (1024 * 1024)
     if file_size <= max_size_mb:
         return path
 
-    logger.info(
-        f"--- [SIKIŞTIRMA] {path} ({file_size:.2f}MB) çok büyük, işleniyor... ---"
-    )
     img = Image.open(path)
     if img.mode in ("RGBA", "P"):
         img = img.convert("RGB")
-
-    compressed_path = path.replace(".", "_comp.")
-    img.save(compressed_path, "JPEG", quality=85, optimize=True)
-    return compressed_path
+    img.save(path, "JPEG", quality=85, optimize=True)
+    return path
 
 
 def get_state(phone):
@@ -83,26 +95,12 @@ def set_state(phone, state):
         user_states[phone] = state
 
 
-def ensure_user_dirs(phone):
-    base = f"history/{phone}"
-    dirs = {
-        "base": base,
-        "incoming": f"{base}/incoming",
-        "output": f"{base}/output",
-        "logs": f"{base}/logs",
-    }
-    for d in dirs.values():
-        os.makedirs(d, exist_ok=True)
-    return dirs
-
-
 # =========================
 # WHATSAPP ETKİLEŞİM
 # =========================
 
 
 def send_text(to, text):
-    logger.info(f"--- [LOG] WhatsApp Mesaj Gönderiliyor: {to} ---")
     requests.post(
         API_URL,
         json={
@@ -119,8 +117,6 @@ def send_text(to, text):
 
 
 def send_interactive_buttons(to, body_text):
-    """Görseldeki gibi paylaş/iptal butonlarını gönderir."""
-    logger.info(f"--- [LOG] Buton Menüsü Gönderiliyor: {to} ---")
     payload = {
         "messaging_product": "whatsapp",
         "recipient_type": "individual",
@@ -148,12 +144,7 @@ def send_interactive_buttons(to, body_text):
 
 
 def upload_and_send_image(to, path):
-    """Resmi sıkıştırır, WhatsApp'a yükler ve kullanıcıya gönderir."""
     safe_path = compress_image(path)
-    logger.info(
-        f"--- [LOG] WhatsApp Medya Yükleniyor: {os.path.basename(safe_path)} ---"
-    )
-
     with open(safe_path, "rb") as f:
         r = requests.post(
             MEDIA_API_URL,
@@ -163,7 +154,6 @@ def upload_and_send_image(to, path):
                 "messaging_product": (None, "whatsapp"),
             },
         )
-
     data = r.json()
     if "id" in data:
         requests.post(
@@ -177,7 +167,6 @@ def upload_and_send_image(to, path):
             headers={"Authorization": f"Bearer {ACCESS_TOKEN}"},
         )
         return True
-    logger.error(f"WhatsApp Medya Hatası: {data}")
     return False
 
 
@@ -186,10 +175,10 @@ def upload_and_send_image(to, path):
 # =========================
 
 
-def run_query_script(phone):
-    dirs = ensure_user_dirs(phone)
-    log_path = f"{dirs['logs']}/4-query.log"
-    logger.info(f"--- [BAŞLATILIYOR] 4-query.py ({phone}) ---")
+def run_query_script():
+    """Global output dizinini kullanarak scripti çalıştırır."""
+    log_path = "logs/query.log"
+    logger.info("--- [BAŞLATILIYOR] 4-query.py ---")
 
     with open(log_path, "a") as f:
         proc = subprocess.Popen(
@@ -200,23 +189,20 @@ def run_query_script(phone):
             bufsize=1,
         )
         for line in proc.stdout:
-            print(f"   [4-query LOG]: {line.strip()}")  # Real-time terminal log
+            print(f"   [4-query LOG]: {line.strip()}")
             f.write(line)
             f.flush()
         proc.wait()
 
-    logger.info(f"--- [BİTTİ] 4-query.py (Kod: {proc.returncode}) ---")
     return proc.returncode == 0
 
 
 def publish_to_ig(phone, images):
-    """Instagram'a tek post (Single) veya çoklu post (Carousel) olarak yükler."""
-    logger.info(f"--- [INSTAGRAM] Paylaşım Başlatıldı: {len(images)} görsel ---")
-    file_path = "output/caption.txt"
-
-    with open(file_path, "r", encoding="utf-8") as file:
-        dosya_icerigi = file.read()
-    caption = dosya_icerigi.strip() if dosya_icerigi.strip() else "✨"
+    caption_path = "output/caption.txt"
+    caption = "✨"
+    if os.path.exists(caption_path):
+        with open(caption_path, "r", encoding="utf-8") as f:
+            caption = f.read().strip() or "✨"
 
     try:
         if len(images) == 1:
@@ -261,10 +247,9 @@ def publish_to_ig(phone, images):
                 f"https://graph.facebook.com/{GRAPH_VER}/{IG_USER_ID}/media_publish",
                 json={"creation_id": container_id, "access_token": IG_GRAPH_TOKEN},
             )
-            logger.info("--- [INSTAGRAM] Başarıyla paylaşıldı! ---")
             send_text(phone, "✅ Instagram paylaşımı tamamlandı!")
         else:
-            raise Exception("Container ID alınamadı.")
+            send_text(phone, "❌ Paylaşım için içerik oluşturulamadı.")
     except Exception as e:
         logger.error(f"IG Hatası: {e}")
         send_text(phone, f"❌ Paylaşım sırasında hata: {e}")
@@ -273,13 +258,17 @@ def publish_to_ig(phone, images):
 def upload_to_cloudinary(path):
     ts = str(int(time.time()))
     sig = hashlib.sha1(f"timestamp={ts}{CLOUDINARY_API_SECRET}".encode()).hexdigest()
-    with open(path, "rb") as f:
-        r = requests.post(
-            f"https://api.cloudinary.com/v1_1/{CLOUDINARY_CLOUD_NAME}/image/upload",
-            data={"api_key": CLOUDINARY_API_KEY, "timestamp": ts, "signature": sig},
-            files={"file": f},
-        )
-    return r.json().get("secure_url")
+    try:
+        with open(path, "rb") as f:
+            r = requests.post(
+                f"https://api.cloudinary.com/v1_1/{CLOUDINARY_CLOUD_NAME}/image/upload",
+                data={"api_key": CLOUDINARY_API_KEY, "timestamp": ts, "signature": sig},
+                files={"file": f},
+            )
+        return r.json().get("secure_url")
+    except Exception as e:
+        logger.error(f"Cloudinary Hatası: {e}")
+        return None
 
 
 # =========================
@@ -292,15 +281,13 @@ def process_message(msg):
     msg_type = msg.get("type")
     state = get_state(phone)
 
-    logger.info(
-        f"--- [MESAJ ALINDI] Tel: {phone} | Tip: {msg_type} | Durum: {state} ---"
-    )
-
-    # 1. FOTOĞRAF ALIMI
     if msg_type == "image":
+        # Temizlik: Önceki dosyaları sil
+        clear_global_dirs()
+
         send_text(phone, "Görsel alındı, yapay zeka çalışıyor... ⏳")
 
-        # WhatsApp'tan indir
+        # İndir ve images/test.jpeg olarak kaydet
         meta = requests.get(
             f"{DOWNLOAD_API_URL}/{msg['image']['id']}",
             headers={"Authorization": f"Bearer {ACCESS_TOKEN}"},
@@ -309,54 +296,50 @@ def process_message(msg):
             meta["url"], headers={"Authorization": f"Bearer {ACCESS_TOKEN}"}
         ).content
 
-        # test.jpeg'e kaydet (4-query için)
-        os.makedirs("images", exist_ok=True)
         with open("images/test.jpeg", "wb") as f:
             f.write(img_data)
 
-        # Kullanıcı geçmişine kaydet
-        dirs = ensure_user_dirs(phone)
-        shutil.copy(
-            "images/test.jpeg", f"{dirs['incoming']}/input_{int(time.time())}.jpeg"
-        )
-
         # 4-query Çalıştır
-        if run_query_script(phone):
-            output_files = sorted(glob.glob("output/*.*"))
+        if run_query_script():
+            output_files = sorted(
+                [
+                    p
+                    for p in glob.glob("output/*.*")
+                    if p.lower().endswith((".png", ".jpg", ".jpeg"))
+                ]
+            )
+
             if not output_files:
                 send_text(phone, "❌ Görsel üretilemedi.")
                 return
 
-            # Kullanıcıya sonuçları gönder
             for f in output_files:
-                shutil.copy(f, f"{dirs['output']}/{os.path.basename(f)}")
                 upload_and_send_image(phone, f)
 
-            # Etkileşimli Butonları Gönder
             send_interactive_buttons(
-                phone,
-                "Görseller hazır! 👆\nBunları Instagram'da tek bir post olarak paylaşmak ister misin?",
+                phone, "Görseller hazır! 👆\nInstagram'da paylaşmak ister misin?"
             )
             set_state(phone, STATE_WAIT_APPROVAL)
         else:
             send_text(phone, "❌ İşlem sırasında bir hata oluştu.")
 
-    # 2. BUTON TIKLAMASI (INTERACTIVE)
     elif msg_type == "interactive":
         selection = msg["interactive"]["button_reply"]["id"]
-
         if state == STATE_WAIT_APPROVAL:
             if selection == "btn_share":
-                dirs = ensure_user_dirs(phone)
-                images = sorted(glob.glob(f"{dirs['output']}/*.*"))
+                images = sorted(
+                    [
+                        p
+                        for p in glob.glob("output/*.*")
+                        if p.lower().endswith((".png", ".jpg", ".jpeg"))
+                    ]
+                )
                 send_text(phone, "Instagram'a yükleniyor... ⏳")
                 publish_to_ig(phone, images)
             else:
                 send_text(phone, "İptal edildi. İyi günler 🌸")
-
             set_state(phone, STATE_WAIT_IMAGE)
 
-    # 3. YAZI (Failsafe)
     elif msg_type == "text":
         send_text(phone, "Lütfen yeni bir işlem için fotoğraf gönderin. 📷")
 
@@ -373,8 +356,7 @@ def webhook():
     def bg():
         try:
             val = data["entry"][0]["changes"][0]["value"]
-            msgs = val.get("messages", [])
-            for m in msgs:
+            for m in val.get("messages", []):
                 process_message(m)
         except Exception as e:
             logger.error(f"Webhook hatası: {e}")

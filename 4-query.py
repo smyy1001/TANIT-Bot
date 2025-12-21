@@ -39,7 +39,7 @@ MODEL_IMAGES_FEMALE = [
 CLASS_LABELS = ["tshirt", "dress", "pants", "jacket"]
 
 # Gender classes for target audience
-GENDER_LABELS = ["male", "female", "unisex"]
+GENDER_LABELS = ["male", "female"]
 
 
 # =========================
