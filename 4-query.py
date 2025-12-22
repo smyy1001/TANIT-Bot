@@ -9,8 +9,8 @@ from pathlib import Path
 # =========================
 # CONFIG
 # =========================
-API_KEY = "AIzaSyDgpRgc5Cb-oPl3V1nBmLBHetTTUlYwfbo"  # <- Put your own API key here
-
+API_KEY = "AIzaSyCLLI-2N7J8YFVZ3voD8oc4OwWA1e_PAZY"  # <- Put your own API key here
+# AIzaSyDgpRgc5Cb - oPl3V1nBmLBHetTTUlYwfbo
 # Image generation model
 GEN_IMAGE_MODEL = "gemini-3-pro-image-preview"
 GEN_IMAGE_URL = f"https://generativelanguage.googleapis.com/v1beta/models/{GEN_IMAGE_MODEL}:generateContent?key={API_KEY}"
@@ -268,7 +268,7 @@ def classify_image_gender(image_path: str, labels: list[str]) -> str:
     if "error" in data:
         print("❌ GENDER CLASSIFY API ERROR:")
         print(json.dumps(data["error"], indent=2, ensure_ascii=False))
-        return "unisex"  # Fallback to unisex on error
+        return "male"  # Fallback to unisex on error
 
     text = ""
     for cand in data.get("candidates", []):
