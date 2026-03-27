@@ -7,7 +7,7 @@ Backend hazır olunca sadece MOCK_MODE=false yapılır — başka değişiklik g
 import os
 import time
 import logging
-import requests
+import requests # pyright: ignore[reportMissingModuleSource]
 
 logger = logging.getLogger(__name__)
 
