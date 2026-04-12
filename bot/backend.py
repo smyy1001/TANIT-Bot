@@ -23,24 +23,56 @@ _MOCK_REGISTERED_NUMBERS = {}  # Mock modda kullanılmaz — hepsi kayıtlı say
 
 
 # ── Kayıt kontrolü ────────────────────────────────────────────────────────────
-def check_user_registered(phone: str) -> Optional[str]:
+def check_user_by_phone(phone: str) -> Optional[dict]:
     """
-    Kullanıcının kayıtlı olup olmadığını ve kategorisini döner.
+    Kullanıcının telefon numarası ile kayıtlı olup olmadığını kontrol eder.
+    Şu an veritabanında telefon kolonu olmadığı için TODO olarak beklemektedir.
+    """
+    if MOCK_MODE:
+        # Mock modda telefon kontrolü her zaman başarısız dönsün (email akışını görelim)
+        return None
+
+    try:
+        # Backend'de telefon kolonu eklendiğinde bu endpoint çalışmaya başlayacak.
+        # Şu an 404 döneceği için email sorma akışı tetiklenecektir.
+        r = requests.get(
+            f"{BACKEND_URL}/api/users/check-phone", params={"phone": phone}, timeout=5
+        )
+        if r.status_code == 200:
+            data = r.json()
+            return {
+                "kategori": data.get("kategori", "giyim"),
+                "company_industry": data.get("company_industry"),
+            }
+        return None
+    except Exception as e:
+        logger.error(f"Telefon kontrolü hatası: {e}")
+        return None
+
+
+def check_user_by_email(email: str) -> Optional[dict]:
+    """
+    Kullanıcının email ile kayıtlı olup olmadığını ve kategorisini döner.
     Dönen değer: "giyim" | "cafe_restoran" | None (kayıtsız)
     Mock modda MOCK_KATEGORI env değişkenine göre davranır.
     """
     if MOCK_MODE:
-        logger.info(f"[MOCK] check_user_registered({phone}) → {MOCK_KATEGORI}")
-        return MOCK_KATEGORI
+        logger.info(f"[MOCK] check_user_by_email({email}) → {MOCK_KATEGORI}")
+        return {"kategori": MOCK_KATEGORI, "company_industry": "Mock Industry"}
 
     try:
+        # Not: Backend tarafında email ile kontrol endpointi hazırlanmalıdır.
         r = requests.get(
-            f"{BACKEND_URL}/check-user",
-            params={"phone": phone},
+            f"{BACKEND_URL}/api/users/check",
+            params={"email": email},
             timeout=5,
         )
         if r.status_code == 200:
-            return r.json().get("kategori")  # "giyim" | "cafe_restoran"
+            data = r.json()
+            return {
+                "kategori": data.get("kategori", "giyim"),
+                "company_industry": data.get("company_industry"),
+            }
         return None
     except Exception as e:
         logger.error(f"Kayıt kontrolü hatası: {e}")
@@ -134,3 +166,31 @@ def generate_caption(phone: str, icerik_turu: str) -> str | None:
     except Exception as e:
         logger.error(f"Caption üretme hatası: {e}")
         return None
+
+
+# ── Yayına Gönder ─────────────────────────────────────────────────────────────
+def publish_content(phone: str, caption: str, image_urls: list[str]) -> bool:
+    """
+    Finalize and publish the content to Instagram via backend.
+    Returns True on success.
+    """
+    if MOCK_MODE:
+        logger.info(f"[MOCK] publish_content for {phone}")
+        time.sleep(1)
+        return True
+
+    try:
+        r = requests.post(
+            f"{BACKEND_URL}/publish",
+            json={
+                "phone": phone,
+                "caption": caption,
+                "image_urls": image_urls,
+            },
+            timeout=30,
+        )
+        r.raise_for_status()
+        return True
+    except Exception as e:
+        logger.error(f"Publishing error: {e}")
+        return False

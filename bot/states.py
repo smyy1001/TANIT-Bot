@@ -19,7 +19,8 @@ KAT_GIYIM = "giyim"
 KAT_CAFE = "cafe_restoran"
 
 # ── State sabitleri ───────────────────────────────────────────────────────────
-GIRIS = "GIRIS"  # İlk mesaj — kayıt kontrolü + menü göster
+GIRIS = "GIRIS"  # İlk mesaj — hoşgeldin + email sor
+BEKLE_EMAIL = "BEKLE_EMAIL"  # Email girişi bekleniyor
 ICERIK_SECIM = "ICERIK_SECIM"  # İçerik türü seçimi bekleniyor
 ADET_SECIM = "ADET_SECIM"  # Post için kaç fotoğraf? (1-5)
 STIL_MENU = "STIL_MENU"  # Yapay zekaya bırak / Ben seçeceğim
@@ -53,8 +54,10 @@ class UserSession:
     state: str = GIRIS
     last_activity: float = field(default_factory=time.time)
 
-    # Hesap kategorisi (backend'den gelir)
+    # Hesap bilgileri
     kategori: Optional[str] = None  # KAT_GIYIM | KAT_CAFE
+    email: Optional[str] = None
+    company_industry: Optional[str] = None
 
     # Ortak seçimler
     icerik_turu: Optional[str] = None
@@ -78,7 +81,7 @@ class UserSession:
     cafe_ton: Optional[str] = None  # "luks" | "sicak" | "eglenceli" | "rustik"
 
     # Sonuç
-    son_gorsel_url: Optional[str] = None
+    son_gorsel_urls: list[str] = field(default_factory=list)
     son_aciklama: Optional[str] = None
 
     hata_sayaci: int = 0

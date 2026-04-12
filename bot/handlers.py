@@ -14,6 +14,7 @@ from .states import (
     KAT_GIYIM,
     KAT_CAFE,
     GIRIS,
+    BEKLE_EMAIL,
     ICERIK_SECIM,
     ANA_MENU,
     ADET_SECIM,
@@ -132,7 +133,7 @@ def handle_message(msg: dict):
     # ── Global iptal komutu ────────────────────────────────────────────────────
     if msg_type == "text":
         body = msg.get("text", {}).get("body", "").strip().lower()
-        if body in ("iptal", "vazgeç", "sıfırla"):
+        if body in ("iptal", "İptal", "Iptal", "vazgeç", "sıfırla"):
             if session.state != GIRIS:
                 store.reset(phone)
                 wa.send_text(phone, MSG_IPTAL)
@@ -141,6 +142,19 @@ def handle_message(msg: dict):
 
     if session.state == GIRIS:
         _handle_giris(phone)
+        return
+
+    if session.state == BEKLE_EMAIL:
+        if msg_type == "text":
+            email = msg.get("text", {}).get("body", "").strip().lower()
+            if "@" in email and "." in email:
+                _handle_email_verify(phone, email)
+            else:
+                wa.send_text(
+                    phone, "Geçersiz bir e-posta adresi yazdınız. Tekrar dener misiniz?"
+                )
+        else:
+            wa.send_text(phone, "Lütfen e-posta adresinizi metin olarak gönderin. ✍️")
         return
 
     _LIST_ONLY = (
@@ -204,18 +218,61 @@ def handle_message(msg: dict):
     _resend_current_menu(phone, session.state)
 
 
-# ── Giriş: kayıt + kategori ───────────────────────────────────────────────────
+# ── Giriş: Karşılama ve Email Sorma ───────────────────────────────────────────
 def _handle_giris(phone: str):
-    kategori = backend.check_user_registered(phone)
-    if not kategori:
-        wa.send_text(phone, MSG_KAYTISIZ)
+    # Önce telefon numarası ile kontrol et (Back-end hazır olunca aktifleşecek)
+    res = backend.check_user_by_phone(phone)
+
+    if res:
+        # Numara kayıtlıysa direkt devam et
+        kategori = res.get("kategori")
+        industry = res.get("company_industry")
+        kat_isim = "👗 Giyim" if kategori == KAT_GIYIM else "☕ Cafe / Restoran"
+
+        store.update(
+            phone,
+            kategori=kategori,
+            company_industry=industry,
+            state=ICERIK_SECIM,
+        )
+        wa.send_text(
+            phone,
+            f"Hoş geldiniz! 👋 Sizi numaranızdan tanıdık.\nHesap türü: *{kat_isim}* ({industry or 'Genel'})\n\n"
+            f"💡 İstediğin zaman *iptal* yazarak süreci sıfırlayabilirsin.",
+        )
+        wa.send_list(
+            phone, "Ne tür bir içerik oluşturmak istersin?", "İçerik Türleri", ICERIK_ROWS
+        )
         return
 
-    kat_isim = "👗 Giyim" if kategori == KAT_GIYIM else "☕ Cafe / Restoran"
-    store.update(phone, kategori=kategori, state=ICERIK_SECIM)
+    # Numara bulunamadıysa (veya TODO aşamasındaysa) email sor
+    store.update(phone, state=BEKLE_EMAIL)
     wa.send_text(
         phone,
-        f"Merhaba! 👋 Hoş geldin.\nHesap türün: *{kat_isim}*\n\n"
+        "Hoş geldiniz! 👋\n\nDevam edebilmek için lütfen hesabınızla ilişkili *e-posta adresinizi* yazar mısınız? 📧",
+    )
+
+
+def _handle_email_verify(phone: str, email: str):
+    res = backend.check_user_by_email(email)
+    if not res:
+        wa.send_text(
+            phone,
+            f"Üzgünüz, '{email}' adresiyle kayıtlı bir hesap bulamadık. 🚫\n\nLütfen kontrol edip tekrar yazın veya kayıt olmak için tıklayın:\n{KAYIT_URL}",
+        )
+        return
+
+    kategori = res.get("kategori")
+    industry = res.get("company_industry")
+    kat_isim = "👗 Giyim" if kategori == KAT_GIYIM else "☕ Cafe / Restoran"
+
+    store.update(
+        phone, email=email, kategori=kategori, company_industry=industry, state=ICERIK_SECIM
+    )
+
+    wa.send_text(
+        phone,
+        f"Harika! Hesabınız doğrulandı ✅\nHesap türü: *{kat_isim}* ({industry or 'Genel'})\n\n"
         f"💡 İstediğin zaman *iptal* yazarak süreci sıfırlayabilirsin.",
     )
     wa.send_list(
@@ -466,6 +523,8 @@ def _handle_gorsel(phone: str, msg: dict):
         store.set_state(phone, GORSEL_BEKLE)
         return
     else:
+        # Gerçek URL listesini session'a kaydet
+        store.update(phone, son_gorsel_urls=result)
         for i, url in enumerate(result, 1):
             wa.send_image_url(
                 phone, url, f"Görsel {i}/{len(result)}" if len(result) > 1 else ""
@@ -517,11 +576,22 @@ def _send_caption_onay(phone: str, caption: str):
 
 
 def _paylasimi_tamamla(phone: str):
+    session = store.get(phone)
     wa.send_text(phone, "Instagram'a yükleniyor... ⏳")
-    # TODO: backend'e "yayınla" isteği gönder (görseller + son_aciklama)
-    wa.send_text(phone, "✅ Paylaşım tamamlandı!\nGörsellerin Instagram'da yayında. 🎉")
-    store.reset(phone)
-    wa.send_text(phone, "Yeni bir içerik oluşturmak için herhangi bir mesaj gönder.")
+
+    success = backend.publish_content(
+        phone=phone, caption=session.son_aciklama, image_urls=session.son_gorsel_urls
+    )
+
+    if success:
+        wa.send_text(phone, "✅ Paylaşım tamamlandı!\nGörsellerin Instagram'da yayında. 🎉")
+        store.reset(phone)
+        wa.send_text(phone, "Yeni bir içerik oluşturmak için herhangi bir mesaj gönder.")
+    else:
+        wa.send_text(
+            phone,
+            "Maalesef paylaşım sırasında bir hata oluştu. 😔 Lütfen biraz sonra tekrar dene.",
+        )
 
 
 def _resend_current_menu(phone: str, state: str):
