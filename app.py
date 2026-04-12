@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 # ── Flask ─────────────────────────────────────────────────────────────────────
 app = Flask(__name__)
 
-VERIFY_TOKEN = "my_secret_bot_key_2025"
+VERIFY_TOKEN = "my_secret_bot_key_2026"
 WEBHOOK_PATH = "/webhook"
 
 

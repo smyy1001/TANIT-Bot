@@ -9,8 +9,12 @@ import requests
 
 logger = logging.getLogger(__name__)
 
-ACCESS_TOKEN     = os.getenv("WHATSAPP_ACCESS_TOKEN")
-PHONE_NUMBER_ID  = os.getenv("WHATSAPP_PHONE_NUMBER_ID")
+ACCESS_TOKEN = os.getenv(
+    "WHATSAPP_ACCESS_TOKEN",
+    "EAAU2ZAjprABwBRIkGSUEBYl551lSoEhRJO0ZA4dCpZAKPb3hfIMlRDrSWK5SObRSFPCjNg32oVeZB9ViO18qcqqo18whlqN7plvd4fRU0RlspSx9DcrfJYhuyqX5zFFg3GJtQlj98JUVGRBLRiZAhZAk81vflLmgRItoRYL5r2b5y9p0UbCJcWnQTZCELZAj5wZDZD",
+)
+PHONE_NUMBER_ID = os.getenv("WHATSAPP_PHONE_NUMBER_ID", "1102047369655221")
+
 API_URL          = f"https://graph.facebook.com/v24.0/{PHONE_NUMBER_ID}/messages"
 MEDIA_API_URL    = f"https://graph.facebook.com/v24.0/{PHONE_NUMBER_ID}/media"
 
