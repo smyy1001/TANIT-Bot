@@ -42,6 +42,10 @@ MSG_KAYTISIZ = (
     "Üzgünüm, bu numarayla kayıtlı bir hesap bulunamadı. 🚫\n\n"
     f"Hemen kayıt olmak için:\n{KAYIT_URL}"
 )
+MSG_IPTAL = (
+    "İşlem iptal edildi. 🔄\n"
+    "Yeni bir içerik oluşturmak için herhangi bir mesaj gönder."
+)
 MSG_ADET_SOR = "Bu post için kaç fotoğraf olsun? (1 ile 5 arasında)"
 MSG_FOTO_BEKLE = "Harika! Şimdi fotoğrafını gönder 📸"
 MSG_HATA = "Bir hata oluştu, lütfen tekrar dene. 🔄"
@@ -128,6 +132,16 @@ def handle_message(msg: dict):
         f"[{phone}] kat={session.kategori} state={session.state} type={msg_type}"
     )
 
+    # ── Global iptal komutu ────────────────────────────────────────────────────
+    if msg_type == "text":
+        body = msg.get("text", {}).get("body", "").strip().lower()
+        if body in ("iptal", "vazgeç", "sıfırla"):
+            if session.state != GIRIS:
+                store.reset(phone)
+                wa.send_text(phone, MSG_IPTAL)
+                return
+            # GIRIS state'indeyse zaten baştan başlıyor, iptal gereksiz
+
     if session.state == GIRIS:
         _handle_giris(phone)
         return
@@ -202,7 +216,11 @@ def _handle_giris(phone: str):
 
     kat_isim = "👗 Giyim" if kategori == KAT_GIYIM else "☕ Cafe / Restoran"
     store.update(phone, kategori=kategori, state=ICERIK_SECIM)
-    wa.send_text(phone, f"Merhaba! 👋 Hoş geldin.\nHesap türün: *{kat_isim}*")
+    wa.send_text(
+        phone,
+        f"Merhaba! 👋 Hoş geldin.\nHesap türün: *{kat_isim}*\n\n"
+        f"💡 İstediğin zaman *iptal* yazarak süreci sıfırlayabilirsin.",
+    )
     wa.send_list(
         phone, "Ne tür bir içerik oluşturmak istersin?", "İçerik Türleri", ICERIK_ROWS
     )

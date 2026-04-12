@@ -3,9 +3,16 @@ Kullanıcı durumları ve state yönetimi.
 In-memory, thread-safe.
 """
 
+import time
+import logging
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional
+
+logger = logging.getLogger(__name__)
+
+# ── Session timeout (saniye) ──────────────────────────────────────────────────
+SESSION_TIMEOUT = 600  # 10 dakika
 
 # ── Kategoriler ───────────────────────────────────────────────────────────────
 KAT_GIYIM = "giyim"
@@ -44,6 +51,7 @@ ANA_MENU = GIRIS  # geriye dönük uyumluluk
 class UserSession:
     phone: str
     state: str = GIRIS
+    last_activity: float = field(default_factory=time.time)
 
     # Hesap kategorisi (backend'den gelir)
     kategori: Optional[str] = None  # KAT_GIYIM | KAT_CAFE
@@ -84,13 +92,23 @@ class StateStore:
 
     def get(self, phone: str) -> UserSession:
         with self._lock:
-            if phone not in self._store:
-                self._store[phone] = UserSession(phone=phone)
+            if phone in self._store:
+                session = self._store[phone]
+                elapsed = time.time() - session.last_activity
+                if elapsed > SESSION_TIMEOUT:
+                    logger.info(
+                        f"[{phone}] Session timeout ({elapsed:.0f}s > {SESSION_TIMEOUT}s) → sıfırlanıyor"
+                    )
+                    self._store[phone] = UserSession(phone=phone)
+                    return self._store[phone]
+                return session
+            self._store[phone] = UserSession(phone=phone)
             return self._store[phone]
 
     def update(self, phone: str, **kwargs):
         with self._lock:
             session = self._store.setdefault(phone, UserSession(phone=phone))
+            session.last_activity = time.time()
             for key, value in kwargs.items():
                 setattr(session, key, value)
 
@@ -100,6 +118,14 @@ class StateStore:
     def reset(self, phone: str):
         with self._lock:
             self._store[phone] = UserSession(phone=phone)
+
+    def is_expired(self, phone: str) -> bool:
+        """Session'ın timeout olup olmadığını kontrol et."""
+        with self._lock:
+            session = self._store.get(phone)
+            if not session:
+                return True
+            return (time.time() - session.last_activity) > SESSION_TIMEOUT
 
 
 store = StateStore()
