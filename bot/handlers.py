@@ -1,6 +1,8 @@
 """
 Konuşma akışının tüm mantığı burada.
-Her handler: mevcut state + gelen mesaj → yeni state + WhatsApp yanıtı.
+Kategori (giyim / cafe_restoran) backend'den gelir ve tüm manuel
+seçim akışını belirler. Ortak akış (giriş, içerik türü, stil menüsü,
+görsel işleme, sonuç, açıklama) paylaşılır.
 """
 
 import logging
@@ -9,21 +11,33 @@ from . import whatsapp as wa
 from . import backend
 from .states import (
     store,
+    KAT_GIYIM,
+    KAT_CAFE,
+    GIRIS,
+    ICERIK_SECIM,
     ANA_MENU,
     ADET_SECIM,
     STIL_MENU,
+    MANUEL_CINSIYET,
+    MANUEL_YAS,
+    MANUEL_MODEL,
+    MANUEL_CEKIM,
+    CAFE_KONU,
+    CAFE_ORTAM,
+    CAFE_ISIK,
+    CAFE_TON,
     GORSEL_BEKLE,
     ISLEM_BEKLE,
     SONUC_ONAY,
+    TEKRAR_MENU,
+    ACIKLAMA_ONAY,
+    ACIKLAMA_YAZI,
 )
 
 logger = logging.getLogger(__name__)
 
 # ── Sabit metinler ────────────────────────────────────────────────────────────
 KAYIT_URL = os.getenv("KAYIT_URL", "https://example.com/kayit")
-MSG_HOSGELDIN = (
-    "Merhaba! 👋 Seni görmek güzel.\n" "Ne tür bir içerik oluşturmak istersin?"
-)
 MSG_KAYTISIZ = (
     "Üzgünüm, bu numarayla kayıtlı bir hesap bulunamadı. 🚫\n\n"
     f"Hemen kayıt olmak için:\n{KAYIT_URL}"
@@ -34,16 +48,13 @@ MSG_HATA = "Bir hata oluştu, lütfen tekrar dene. 🔄"
 MSG_BACKEND_HATA = "Görsel oluşturulamadı. Lütfen tekrar dene. 😔"
 MSG_ANLAYAMADIM = "Lütfen aşağıdaki seçeneklerden birini kullan. 👇"
 
-# Menü butonları
-ICERIK_TURLERI = [
-    ("btn_post", "Post"),
-    ("btn_reels", "Reels"),
-    ("btn_story", "Story"),
+# ── Ortak menü verileri ───────────────────────────────────────────────────────
+ICERIK_ROWS = [
+    ("btn_post", "Post", "1-5 fotoğraf"),
+    ("btn_reels", "Reels", "Video için görsel set"),
+    ("btn_story", "Story", "Dikey format"),
+    ("btn_carousel", "Carousel", "Çoklu kaydırmalı görsel"),
 ]
-ICERIK_TURLERI_2 = [
-    ("btn_carousel", "Carousel"),
-]
-
 ADET_ROWS = [
     ("adet_1", "1 Fotoğraf", "Tek güçlü görsel"),
     ("adet_2", "2 Fotoğraf", "İkili kompozisyon"),
@@ -51,243 +62,485 @@ ADET_ROWS = [
     ("adet_4", "4 Fotoğraf", "Dörtlü kolaj"),
     ("adet_5", "5 Fotoğraf", "Tam galeri"),
 ]
+STIL_BUTONLARI = [("btn_ai", "Yapay zekaya bırak"), ("btn_manuel", "Ben seçeceğim")]
+SONUC_BUTONLARI = [("btn_begendim", "Beğendim ✅"), ("btn_tekrar", "Tekrar üret 🔄")]
 
-STIL_BUTONLARI = [
-    ("btn_ai", "Yapay zekaya bırak"),
-    ("btn_manuel", "Ben seçeceğim"),
+# ── Giyim manuel menü verileri ────────────────────────────────────────────────
+CINSIYET_ROWS = [
+    ("c_erkek", "Erkek", ""),
+    ("c_kadin", "Kadın", ""),
+    ("c_unisex", "Unisex", ""),
+]
+YAS_ROWS = [
+    ("y_0_2", "0-2", "Bebek"),
+    ("y_3_6", "3-6", "Küçük çocuk"),
+    ("y_7_12", "7-12", "Çocuk"),
+    ("y_13_19", "13-19", "Genç"),
+    ("y_20_34", "20-34", "Genç yetişkin"),
+    ("y_35_55", "35-55", "Yetişkin"),
+    ("y_55p", "55+", "Kıdemli"),
+]
+MODEL_ROWS = [
+    ("m_model", "Model", "İnsan modelle çekim"),
+    ("m_modelsiz", "Modelsiz", "Sadece ürün"),
+    ("m_her_ikisi", "Her ikisi", "Model ve modelsiz"),
+]
+CEKIM_ROWS = [
+    ("k_studyo", "Stüdyo", "Beyaz/düz arka plan"),
+    ("k_ic_mekan", "İç mekan", "Ev, ofis vb."),
+    ("k_dis_mekan", "Dış mekan", "Sokak, doğa vb."),
 ]
 
-SONUC_BUTONLARI = [
-    ("btn_begendim", "Beğendim ✅"),
-    ("btn_tekrar", "Tekrar üret 🔄"),
+# ── Cafe/restoran manuel menü verileri ────────────────────────────────────────
+CAFE_KONU_ROWS = [
+    ("ck_yemek", "Yemek", "Ana yemek, tabak"),
+    ("ck_icecek", "İçecek", "Kahve, kokteyl vb."),
+    ("ck_tatli", "Tatlı", "Pasta, tatlı tabağı"),
+    ("ck_atmosfer", "Atmosfer/Mekan", "İç/dış mekan genel"),
+    ("ck_menu", "Menü tanıtımı", "Yeni ürün, kampanya"),
+]
+CAFE_ORTAM_ROWS = [
+    ("co_masa", "Masa üstü", "Flat lay çekim"),
+    ("co_servis", "Servis anı", "Garson, sunum"),
+    ("co_ic", "İç mekan", "Restoran / cafe içi"),
+    ("co_dis", "Dış mekan", "Teras, bahçe"),
+]
+CAFE_ISIK_ROWS = [
+    ("ci_gunduz", "Gündüz", "Doğal ışık"),
+    ("ci_gece", "Gece / loş", "Ambiyans ışığı"),
+    ("ci_studyo", "Stüdyo ışığı", "Flaş, softbox"),
+]
+CAFE_TON_ROWS = [
+    ("ct_luks", "Lüks & minimal", "Sade, şık"),
+    ("ct_sicak", "Sıcak & samimi", "Rahat, davetkar"),
+    ("ct_eglenceli", "Eğlenceli & renkli", "Canlı, dinamik"),
+    ("ct_rustik", "Rustik & doğal", "Ahşap, doğal dokular"),
 ]
 
 
-# ── Ana giriş noktası ─────────────────────────────────────────────────────────
+# ── Giriş noktası ─────────────────────────────────────────────────────────────
 def handle_message(msg: dict):
-    """
-    Webhook'tan gelen her mesajı işler.
-    msg: WhatsApp mesaj objesi (value.messages[0])
-    """
     phone = msg["from"]
     msg_type = msg.get("type")
     session = store.get(phone)
 
-    logger.info(f"[{phone}] state={session.state} type={msg_type}")
+    logger.info(
+        f"[{phone}] kat={session.kategori} state={session.state} type={msg_type}"
+    )
 
-    # Yeni kullanıcı veya ilk mesaj → kayıt kontrolü yap
-    if session.state == ANA_MENU:
-        _handle_ana_menu(phone, msg_type)
+    if session.state == GIRIS:
+        _handle_giris(phone)
         return
 
-    # Buton yanıtları
-    if msg_type == "interactive":
-        btn_id = msg.get("interactive", {}).get("button_reply", {}).get("id", "")
-        list_id = msg.get("interactive", {}).get("list_reply", {}).get("id", "")
-        selection = btn_id or list_id
-        _handle_selection(phone, session.state, selection)
+    _LIST_ONLY = (
+        ICERIK_SECIM,
+        ADET_SECIM,
+        MANUEL_CINSIYET,
+        MANUEL_YAS,
+        MANUEL_MODEL,
+        MANUEL_CEKIM,
+        CAFE_KONU,
+        CAFE_ORTAM,
+        CAFE_ISIK,
+        CAFE_TON,
+    )
+    if session.state in _LIST_ONLY:
+        if msg_type == "interactive":
+            lid = msg.get("interactive", {}).get("list_reply", {}).get("id", "")
+            if lid:
+                _handle_selection(phone, session.state, lid)
+                return
+        wa.send_text(phone, MSG_ANLAYAMADIM)
+        _resend_current_menu(phone, session.state)
         return
 
-    # Görsel geldi
-    if msg_type == "image" and session.state == GORSEL_BEKLE:
-        _handle_gorsel(phone, msg)
+    _BTN_ONLY = (STIL_MENU, TEKRAR_MENU, SONUC_ONAY, ACIKLAMA_ONAY)
+    if session.state in _BTN_ONLY:
+        if msg_type == "interactive":
+            bid = msg.get("interactive", {}).get("button_reply", {}).get("id", "")
+            if bid:
+                _handle_selection(phone, session.state, bid)
+                return
+        wa.send_text(phone, MSG_ANLAYAMADIM)
+        _resend_current_menu(phone, session.state)
         return
 
-    # Beklenmeyen mesaj
+    if session.state == ACIKLAMA_YAZI:
+        if msg_type == "text":
+            metin = msg.get("text", {}).get("body", "").strip()
+            if metin:
+                store.update(phone, son_aciklama=metin, state=ACIKLAMA_ONAY)
+                _send_caption_onay(phone, metin)
+            else:
+                wa.send_text(phone, "Boş mesaj, açıklamayı tekrar yazar mısın?")
+        else:
+            wa.send_text(phone, "Lütfen açıklamayı metin olarak yaz. ✍️")
+        return
+
+    if session.state == GORSEL_BEKLE:
+        if msg_type == "image":
+            _handle_gorsel(phone, msg)
+        else:
+            wa.send_text(phone, MSG_ANLAYAMADIM)
+            wa.send_text(phone, MSG_FOTO_BEKLE)
+        return
+
     if session.state == ISLEM_BEKLE:
         wa.send_text(phone, "İşlem devam ediyor, lütfen bekle... ⏳")
         return
 
-    # Hiçbir şeye uymadı
     wa.send_text(phone, MSG_ANLAYAMADIM)
     _resend_current_menu(phone, session.state)
 
 
-# ── State handler'ları ────────────────────────────────────────────────────────
-def _handle_ana_menu(phone: str, msg_type: str):
-    """Kayıt kontrolü → hoş geldin → içerik türü seçimi."""
-    if not backend.check_user_registered(phone):
+# ── Giriş: kayıt + kategori ───────────────────────────────────────────────────
+def _handle_giris(phone: str):
+    kategori = backend.check_user_registered(phone)
+    if not kategori:
         wa.send_text(phone, MSG_KAYTISIZ)
-        store.reset(phone)
         return
 
-    # İçerik türleri 4 olduğu için: 3 buton + 1 buton ayrı
-    # WhatsApp max 3 buton izin verdiğinden listeyi ikiye böldük.
-    # Daha temiz çözüm: list menüsü (10'a kadar satır)
-    wa.send_text(phone, MSG_HOSGELDIN)
+    kat_isim = "👗 Giyim" if kategori == KAT_GIYIM else "☕ Cafe / Restoran"
+    store.update(phone, kategori=kategori, state=ICERIK_SECIM)
+    wa.send_text(phone, f"Merhaba! 👋 Hoş geldin.\nHesap türün: *{kat_isim}*")
     wa.send_list(
-        phone,
-        body="Aşağıdan bir içerik türü seç:",
-        button_label="İçerik Türleri",
-        rows=[
-            ("btn_post", "Post", "1-5 fotoğraf"),
-            ("btn_reels", "Reels", "Video için görsel set"),
-            ("btn_story", "Story", "Dikey format"),
-            ("btn_carousel", "Carousel", "Çoklu kaydırmalı görsel"),
-        ],
+        phone, "Ne tür bir içerik oluşturmak istersin?", "İçerik Türleri", ICERIK_ROWS
     )
-    # State ANA_MENU'de kalır, seçim gelince ADET_SECIM veya STIL_MENU'ye geçer
 
 
+# ── Merkezi seçim yönlendirici ────────────────────────────────────────────────
 def _handle_selection(phone: str, state: str, selection: str):
-    """Tüm buton/liste seçimlerini state'e göre yönlendir."""
+    session = store.get(phone)
 
-    # ── İçerik türü seçildi ───────────────────────────────────────────────
-    if state == ANA_MENU and selection in (
-        "btn_post",
-        "btn_reels",
-        "btn_story",
-        "btn_carousel",
-    ):
-        tur_map = {
+    if state == ICERIK_SECIM:
+        tur = {
             "btn_post": "post",
             "btn_reels": "reels",
             "btn_story": "story",
             "btn_carousel": "carousel",
-        }
-        icerik_turu = tur_map[selection]
-        store.update(phone, icerik_turu=icerik_turu)
-
-        if icerik_turu == "post":
-            # Post için önce adet sor
+        }.get(selection)
+        if not tur:
+            _resend_current_menu(phone, state)
+            return
+        store.update(phone, icerik_turu=tur)
+        if tur == "post":
             store.set_state(phone, ADET_SECIM)
-            wa.send_list(
-                phone,
-                body=MSG_ADET_SOR,
-                button_label="Adet Seç",
-                rows=ADET_ROWS,
-            )
+            wa.send_list(phone, MSG_ADET_SOR, "Adet Seç", ADET_ROWS)
         else:
-            # Diğerleri için direkt stil menüsüne git
             store.update(phone, foto_adet=1, state=STIL_MENU)
             _send_stil_menu(phone)
         return
 
-    # ── Post adet seçildi ─────────────────────────────────────────────────
-    if state == ADET_SECIM and selection.startswith("adet_"):
-        adet = int(selection.split("_")[1])
+    if state == ADET_SECIM:
+        adet = {"adet_1": 1, "adet_2": 2, "adet_3": 3, "adet_4": 4, "adet_5": 5}.get(
+            selection
+        )
+        if not adet:
+            _resend_current_menu(phone, state)
+            return
         store.update(phone, foto_adet=adet, state=STIL_MENU)
         _send_stil_menu(phone)
         return
 
-    # ── Stil seçildi ──────────────────────────────────────────────────────
-    if state == STIL_MENU and selection in ("btn_ai", "btn_manuel"):
-        stil = "auto" if selection == "btn_ai" else "manual"
-        store.update(phone, stil_tercihi=stil, state=GORSEL_BEKLE)
-        wa.send_text(phone, MSG_FOTO_BEKLE)
+    if state == STIL_MENU:
+        if selection == "btn_ai":
+            store.update(phone, stil_tercihi="auto", state=GORSEL_BEKLE)
+            wa.send_text(phone, MSG_FOTO_BEKLE)
+        elif selection == "btn_manuel":
+            store.update(phone, stil_tercihi="manual")
+            _start_manuel(phone, session.kategori)
         return
 
-    # ── Sonuç onayı ───────────────────────────────────────────────────────
-    if state == SONUC_ONAY:
-        if selection == "btn_begendim":
-            wa.send_text(phone, "Harika! Görselleriniz Instagram'a yükleniyor... ⏳")
-            # TODO: backend'e "onayla / yayınla" isteği gönder
+    # Giyim manuel
+    if state == MANUEL_CINSIYET:
+        d = {"c_erkek": "erkek", "c_kadin": "kadin", "c_unisex": "unisex"}.get(
+            selection
+        )
+        if d:
+            store.update(phone, cinsiyet=d, state=MANUEL_YAS)
+            wa.send_list(phone, "Hedef yaş grubu nedir?", "Seç", YAS_ROWS)
+        return
+    if state == MANUEL_YAS:
+        d = {
+            "y_0_2": "0-2",
+            "y_3_6": "3-6",
+            "y_7_12": "7-12",
+            "y_13_19": "13-19",
+            "y_20_34": "20-34",
+            "y_35_55": "35-55",
+            "y_55p": "55+",
+        }.get(selection)
+        if d:
+            store.update(phone, yas_grubu=d, state=MANUEL_MODEL)
+            wa.send_list(phone, "Model kullanımı nasıl olsun?", "Seç", MODEL_ROWS)
+        return
+    if state == MANUEL_MODEL:
+        d = {
+            "m_model": "model",
+            "m_modelsiz": "modelsiz",
+            "m_her_ikisi": "her_ikisi",
+        }.get(selection)
+        if d:
+            store.update(phone, model_kullanim=d, state=MANUEL_CEKIM)
+            wa.send_list(phone, "Çekim tipi nedir?", "Seç", CEKIM_ROWS)
+        return
+    if state == MANUEL_CEKIM:
+        d = {
+            "k_studyo": "studyo",
+            "k_ic_mekan": "ic_mekan",
+            "k_dis_mekan": "dis_mekan",
+        }.get(selection)
+        if d:
+            store.update(phone, cekim_tipi=d, state=GORSEL_BEKLE)
+            s = store.get(phone)
             wa.send_text(
                 phone,
-                "✅ Paylaşım tamamlandı!\n" "Görsellerin Instagram'da yayında. 🎉",
+                f"Tercihler kaydedildi ✅\nCinsiyet: {s.cinsiyet} | Yaş: {s.yas_grubu} | Model: {s.model_kullanim} | Çekim: {d}\n\n{MSG_FOTO_BEKLE}",
             )
-            store.reset(phone)
-            wa.send_text(
-                phone, "Yeni bir içerik oluşturmak için herhangi bir mesaj gönder."
-            )
-        elif selection == "btn_tekrar":
-            # Stil menüsüne dön, tür ve adet sabit kalır
-            store.set_state(phone, STIL_MENU)
-            wa.send_text(phone, "Tamam, tekrar üretelim.")
-            _send_stil_menu(phone)
         return
 
-    # ── Hiçbir şeye uymadı ───────────────────────────────────────────────
+    # Cafe manuel
+    if state == CAFE_KONU:
+        d = {
+            "ck_yemek": "yemek",
+            "ck_icecek": "icecek",
+            "ck_tatli": "tatli",
+            "ck_atmosfer": "atmosfer",
+            "ck_menu": "menu",
+        }.get(selection)
+        if d:
+            store.update(phone, cafe_konu=d, state=CAFE_ORTAM)
+            wa.send_list(phone, "Çekim ortamı nasıl olsun?", "Seç", CAFE_ORTAM_ROWS)
+        return
+    if state == CAFE_ORTAM:
+        d = {
+            "co_masa": "masa_ustu",
+            "co_servis": "servis",
+            "co_ic": "ic_mekan",
+            "co_dis": "dis_mekan",
+        }.get(selection)
+        if d:
+            store.update(phone, cafe_ortam=d, state=CAFE_ISIK)
+            wa.send_list(phone, "Işık / zaman tercihin nedir?", "Seç", CAFE_ISIK_ROWS)
+        return
+    if state == CAFE_ISIK:
+        d = {"ci_gunduz": "gunduz", "ci_gece": "gece", "ci_studyo": "studyo"}.get(
+            selection
+        )
+        if d:
+            store.update(phone, cafe_isik=d, state=CAFE_TON)
+            wa.send_list(phone, "Ton ve his nasıl olsun?", "Seç", CAFE_TON_ROWS)
+        return
+    if state == CAFE_TON:
+        d = {
+            "ct_luks": "luks",
+            "ct_sicak": "sicak",
+            "ct_eglenceli": "eglenceli",
+            "ct_rustik": "rustik",
+        }.get(selection)
+        if d:
+            store.update(phone, cafe_ton=d, state=GORSEL_BEKLE)
+            s = store.get(phone)
+            wa.send_text(
+                phone,
+                f"Tercihler kaydedildi ✅\nKonu: {s.cafe_konu} | Ortam: {s.cafe_ortam} | Işık: {s.cafe_isik} | Ton: {d}\n\n{MSG_FOTO_BEKLE}",
+            )
+        return
+
+    # Sonuç onayı
+    if state == SONUC_ONAY:
+        if selection == "btn_begendim":
+            wa.send_text(phone, "Görseller onaylandı! Açıklama oluşturuluyor... ✍️")
+            caption = backend.generate_caption(phone, session.icerik_turu)
+            if not caption:
+                wa.send_text(phone, "Açıklama üretilemedi, lütfen tekrar dene. 😔")
+                return
+            store.update(phone, son_aciklama=caption, state=ACIKLAMA_ONAY)
+            _send_caption_onay(phone, caption)
+        elif selection == "btn_tekrar":
+            store.set_state(phone, TEKRAR_MENU)
+            _send_tekrar_menu(phone)
+        return
+
+    # Açıklama onayı
+    if state == ACIKLAMA_ONAY:
+        if selection == "aciklama_onayla":
+            _paylasimi_tamamla(phone)
+        elif selection == "aciklama_duzenle":
+            store.set_state(phone, ACIKLAMA_YAZI)
+            wa.send_text(phone, "Kendi açıklamanı yaz ve gönder: ✍️")
+        elif selection == "aciklama_tekrar":
+            wa.send_text(phone, "Yeni açıklama oluşturuluyor... ✍️")
+            caption = backend.generate_caption(phone, session.icerik_turu)
+            if not caption:
+                wa.send_text(phone, "Açıklama üretilemedi, lütfen tekrar dene. 😔")
+                return
+            store.update(phone, son_aciklama=caption)
+            _send_caption_onay(phone, caption)
+        return
+
+    # Tekrar üret
+    if state == TEKRAR_MENU:
+        _sifirla = dict(
+            cinsiyet=None,
+            yas_grubu=None,
+            model_kullanim=None,
+            cekim_tipi=None,
+            cafe_konu=None,
+            cafe_ortam=None,
+            cafe_isik=None,
+            cafe_ton=None,
+        )
+        if selection == "tekrar_ai":
+            store.update(phone, stil_tercihi="auto", state=GORSEL_BEKLE, **_sifirla)
+            wa.send_text(phone, MSG_FOTO_BEKLE)
+        elif selection == "tekrar_manuel":
+            store.update(phone, stil_tercihi="manual", **_sifirla)
+            _start_manuel(phone, session.kategori)
+        elif selection == "tekrar_ayni":
+            store.set_state(phone, GORSEL_BEKLE)
+            wa.send_text(phone, f"Önceki tercihler korundu. {MSG_FOTO_BEKLE}")
+        return
+
     wa.send_text(phone, MSG_ANLAYAMADIM)
     _resend_current_menu(phone, state)
 
 
+# ── Görsel işleme ─────────────────────────────────────────────────────────────
 def _handle_gorsel(phone: str, msg: dict):
-    """Kullanıcıdan gelen görseli işle ve backend'e gönder."""
     session = store.get(phone)
     store.set_state(phone, ISLEM_BEKLE)
 
-    # Görseli indir
-    media_id = msg["image"]["id"]
-    img_bytes = wa.download_image(media_id)
-
+    img_bytes = wa.download_image(msg["image"]["id"])
     if not img_bytes:
         wa.send_text(phone, MSG_HATA)
         store.set_state(phone, GORSEL_BEKLE)
         return
 
-    # Bekleme mesajları — backend işlemi sürerken kullanıcı bilgilendirilir
     wa.send_text(phone, "Fotoğrafın alındı ✅")
     wa.send_text(
         phone, "Yapay zeka görselini oluşturuyor... 🎨\nBu birkaç saniye sürebilir."
     )
 
-    # Backend'e gönder
     result = backend.generate_images(
         image_bytes=img_bytes,
         icerik_turu=session.icerik_turu,
         foto_adet=session.foto_adet or 1,
         stil=session.stil_tercihi or "auto",
         phone=phone,
+        cinsiyet=session.cinsiyet,
+        yas_grubu=session.yas_grubu,
+        model_kullanim=session.model_kullanim,
+        cekim_tipi=session.cekim_tipi,
+        cafe_konu=session.cafe_konu,
+        cafe_ortam=session.cafe_ortam,
+        cafe_isik=session.cafe_isik,
+        cafe_ton=session.cafe_ton,
     )
 
-    # result == None → mock mod, logo.jpg dosyasından gönder
-    # result == []   → gerçek backend hatası
-    # result == [...] → gerçek backend'den URL listesi
-
     if result is None:
-        # Mock: logo.jpg'yi istenen adet kadar gönder
         logo_path = backend.get_mock_logo_path()
         adet = session.foto_adet if session.icerik_turu == "post" else 1
         if not os.path.exists(logo_path):
-            logger.error(f"logo.jpg bulunamadı: {logo_path}")
             wa.send_text(phone, MSG_BACKEND_HATA)
             store.set_state(phone, GORSEL_BEKLE)
             return
         for i in range(adet):
-            caption = f"Görsel {i+1}/{adet}" if adet > 1 else ""
-            wa.send_image_file(phone, logo_path, caption)
-
+            wa.send_image_file(
+                phone, logo_path, f"Görsel {i+1}/{adet}" if adet > 1 else ""
+            )
     elif not result:
         wa.send_text(phone, MSG_BACKEND_HATA)
         store.set_state(phone, GORSEL_BEKLE)
         return
-
     else:
-        # Gerçek URL'ler
         for i, url in enumerate(result, 1):
-            caption = f"Görsel {i}/{len(result)}" if len(result) > 1 else ""
-            wa.send_image_url(phone, url, caption)
+            wa.send_image_url(
+                phone, url, f"Görsel {i}/{len(result)}" if len(result) > 1 else ""
+            )
 
-    # Onay butonları
     store.update(phone, state=SONUC_ONAY)
-    wa.send_buttons(
-        phone,
-        body="Görsellerin hazır! Beğendin mi?",
-        buttons=SONUC_BUTONLARI,
-    )
+    wa.send_buttons(phone, "Görsellerin hazır! Beğendin mi?", SONUC_BUTONLARI)
 
 
 # ── Yardımcılar ───────────────────────────────────────────────────────────────
+def _start_manuel(phone: str, kategori: str):
+    if kategori == KAT_CAFE:
+        store.set_state(phone, CAFE_KONU)
+        wa.send_list(phone, "Ne paylaşıyorsun?", "Seç", CAFE_KONU_ROWS)
+    else:
+        store.set_state(phone, MANUEL_CINSIYET)
+        wa.send_list(phone, "Hedef kitle cinsiyeti nedir?", "Seç", CINSIYET_ROWS)
+
+
 def _send_stil_menu(phone: str):
-    session = store.get(phone)
-    adet_bilgi = f"{session.foto_adet} fotoğraf" if session.foto_adet else "görsel"
+    s = store.get(phone)
+    bilgi = f"{s.foto_adet} fotoğraf" if s.foto_adet else "görsel"
+    wa.send_buttons(phone, f"{bilgi} için stil tercihini seç:", STIL_BUTONLARI)
+
+
+def _send_tekrar_menu(phone: str):
     wa.send_buttons(
         phone,
-        body=f"{adet_bilgi} için stil tercihini seç:",
-        buttons=STIL_BUTONLARI,
+        "Nasıl tekrar üretelim?",
+        [
+            ("tekrar_ai", "Yapay zekaya bırak"),
+            ("tekrar_manuel", "Ben seçeceğim"),
+            ("tekrar_ayni", "Aynı seçimleri kullan"),
+        ],
     )
 
 
+def _send_caption_onay(phone: str, caption: str):
+    wa.send_text(phone, f"Önerilen açıklama:\n\n{caption}")
+    wa.send_buttons(
+        phone,
+        "Bu açıklamayı onaylıyor musun?",
+        [
+            ("aciklama_onayla", "Onayla ✅"),
+            ("aciklama_duzenle", "Kendim yazacağım ✏️"),
+            ("aciklama_tekrar", "Tekrar üret 🔄"),
+        ],
+    )
+
+
+def _paylasimi_tamamla(phone: str):
+    wa.send_text(phone, "Instagram'a yükleniyor... ⏳")
+    # TODO: backend'e "yayınla" isteği gönder (görseller + son_aciklama)
+    wa.send_text(phone, "✅ Paylaşım tamamlandı!\nGörsellerin Instagram'da yayında. 🎉")
+    store.reset(phone)
+    wa.send_text(phone, "Yeni bir içerik oluşturmak için herhangi bir mesaj gönder.")
+
+
 def _resend_current_menu(phone: str, state: str):
-    """Kullanıcı yanlış bir şey yazarsa mevcut menüyü tekrar gönder."""
-    if state == ANA_MENU:
-        _handle_ana_menu(phone, "text")
-    elif state == ADET_SECIM:
-        wa.send_list(phone, MSG_ADET_SOR, "Adet Seç", ADET_ROWS)
-    elif state == STIL_MENU:
-        _send_stil_menu(phone)
-    elif state == GORSEL_BEKLE:
-        wa.send_text(phone, MSG_FOTO_BEKLE)
-    elif state == SONUC_ONAY:
-        wa.send_buttons(phone, "Ne yapmak istersin?", SONUC_BUTONLARI)
+    s = store.get(phone)
+    {
+        ICERIK_SECIM: lambda: wa.send_list(
+            phone, "İçerik türü seç:", "İçerik Türleri", ICERIK_ROWS
+        ),
+        ADET_SECIM: lambda: wa.send_list(phone, MSG_ADET_SOR, "Adet Seç", ADET_ROWS),
+        STIL_MENU: lambda: _send_stil_menu(phone),
+        TEKRAR_MENU: lambda: _send_tekrar_menu(phone),
+        MANUEL_CINSIYET: lambda: wa.send_list(
+            phone, "Hedef kitle cinsiyeti?", "Seç", CINSIYET_ROWS
+        ),
+        MANUEL_YAS: lambda: wa.send_list(phone, "Hedef yaş grubu?", "Seç", YAS_ROWS),
+        MANUEL_MODEL: lambda: wa.send_list(
+            phone, "Model kullanımı?", "Seç", MODEL_ROWS
+        ),
+        MANUEL_CEKIM: lambda: wa.send_list(phone, "Çekim tipi?", "Seç", CEKIM_ROWS),
+        CAFE_KONU: lambda: wa.send_list(
+            phone, "Ne paylaşıyorsun?", "Seç", CAFE_KONU_ROWS
+        ),
+        CAFE_ORTAM: lambda: wa.send_list(
+            phone, "Çekim ortamı?", "Seç", CAFE_ORTAM_ROWS
+        ),
+        CAFE_ISIK: lambda: wa.send_list(phone, "Işık / zaman?", "Seç", CAFE_ISIK_ROWS),
+        CAFE_TON: lambda: wa.send_list(phone, "Ton ve his?", "Seç", CAFE_TON_ROWS),
+        GORSEL_BEKLE: lambda: wa.send_text(phone, MSG_FOTO_BEKLE),
+        SONUC_ONAY: lambda: wa.send_buttons(
+            phone, "Ne yapmak istersin?", SONUC_BUTONLARI
+        ),
+        ACIKLAMA_ONAY: lambda: _send_caption_onay(phone, s.son_aciklama or ""),
+        ACIKLAMA_YAZI: lambda: wa.send_text(phone, "Açıklamanı yaz ve gönder: ✍️"),
+    }.get(state, lambda: None)()

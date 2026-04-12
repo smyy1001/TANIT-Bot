@@ -7,12 +7,14 @@ Backend hazır olunca sadece MOCK_MODE=false yapılır — başka değişiklik g
 import os
 import time
 import logging
-import requests # pyright: ignore[reportMissingModuleSource]
+import requests
+from typing import Optional
 
 logger = logging.getLogger(__name__)
 
 BACKEND_URL = os.getenv("BACKEND_URL", "http://localhost:8000")
 MOCK_MODE = os.getenv("MOCK_MODE", "true").lower() == "true"
+MOCK_KATEGORI = os.getenv("MOCK_KATEGORI")
 
 # logo.jpg, app.py ile aynı dizinde olmalı
 _MOCK_LOGO_PATH = os.path.join(os.path.dirname(__file__), "..", "logo.jpg")
@@ -21,10 +23,15 @@ _MOCK_REGISTERED_NUMBERS = {}  # Mock modda kullanılmaz — hepsi kayıtlı say
 
 
 # ── Kayıt kontrolü ────────────────────────────────────────────────────────────
-def check_user_registered(phone: str) -> bool:
+def check_user_registered(phone: str) -> Optional[str]:
+    """
+    Kullanıcının kayıtlı olup olmadığını ve kategorisini döner.
+    Dönen değer: "giyim" | "cafe_restoran" | None (kayıtsız)
+    Mock modda MOCK_KATEGORI env değişkenine göre davranır.
+    """
     if MOCK_MODE:
-        logger.info(f"[MOCK] check_user_registered({phone}) → True")
-        return True
+        logger.info(f"[MOCK] check_user_registered({phone}) → {MOCK_KATEGORI}")
+        return MOCK_KATEGORI
 
     try:
         r = requests.get(
@@ -32,10 +39,12 @@ def check_user_registered(phone: str) -> bool:
             params={"phone": phone},
             timeout=5,
         )
-        return r.status_code == 200
+        if r.status_code == 200:
+            return r.json().get("kategori")  # "giyim" | "cafe_restoran"
+        return None
     except Exception as e:
         logger.error(f"Kayıt kontrolü hatası: {e}")
-        return False
+        return None
 
 
 # ── Görsel üretme isteği ──────────────────────────────────────────────────────
@@ -45,6 +54,14 @@ def generate_images(
     foto_adet: int,
     stil: str,
     phone: str,
+    cinsiyet: str = None,
+    yas_grubu: str = None,
+    model_kullanim: str = None,
+    cekim_tipi: str = None,
+    cafe_konu: str = None,
+    cafe_ortam: str = None,
+    cafe_isik: str = None,
+    cafe_ton: str = None,
 ) -> list[str] | None:
     """
     Dönen değer:
@@ -66,6 +83,14 @@ def generate_images(
                 "icerik_turu": icerik_turu,
                 "foto_adet": foto_adet,
                 "stil": stil,
+                "cinsiyet": cinsiyet or "",
+                "yas_grubu": yas_grubu or "",
+                "model_kullanim": model_kullanim or "",
+                "cekim_tipi": cekim_tipi or "",
+                "cafe_konu": cafe_konu or "",
+                "cafe_ortam": cafe_ortam or "",
+                "cafe_isik": cafe_isik or "",
+                "cafe_ton": cafe_ton or "",
             },
             files={"image": ("photo.jpg", image_bytes, "image/jpeg")},
             timeout=120,
@@ -80,3 +105,32 @@ def generate_images(
 
 def get_mock_logo_path() -> str:
     return os.path.abspath(_MOCK_LOGO_PATH)
+
+
+# ── Açıklama (caption) üretme ─────────────────────────────────────────────────
+def generate_caption(phone: str, icerik_turu: str) -> str | None:
+    """
+    Backend'den AI üretimi açıklama ister.
+    Mock modda örnek bir açıklama döner.
+    Hata durumunda None döner.
+    """
+    if MOCK_MODE:
+        logger.info(f"[MOCK] generate_caption({icerik_turu})")
+        time.sleep(1)
+        return (
+            "✨ Yeni sezon, yeni başlangıçlar. "
+            "Tarzını yansıt, farkını göster. 🖤\n"
+            "#moda #yenisezon #stil #fashion #ootd"
+        )
+
+    try:
+        r = requests.post(
+            f"{BACKEND_URL}/caption",
+            json={"phone": phone, "icerik_turu": icerik_turu},
+            timeout=30,
+        )
+        r.raise_for_status()
+        return r.json().get("caption")
+    except Exception as e:
+        logger.error(f"Caption üretme hatası: {e}")
+        return None

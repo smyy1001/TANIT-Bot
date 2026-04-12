@@ -10,9 +10,9 @@ import threading
 from flask import Flask, request, jsonify
 from dotenv import load_dotenv
 
-from bot.handlers import handle_message
-
 load_dotenv()
+
+from bot.handlers import handle_message
 
 # ── Logging ──────────────────────────────────────────────────────────────────
 logging.basicConfig(

@@ -4,37 +4,79 @@ In-memory, thread-safe.
 """
 
 import threading
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Optional
 
-# ── State sabitleri ──────────────────────────────────────────────────────────
-ANA_MENU       = "ANA_MENU"        # Karşılama + içerik türü seçimi
-ADET_SECIM     = "ADET_SECIM"      # Post için kaç fotoğraf? (1-5)
-STIL_MENU      = "STIL_MENU"       # Yapay zekaya bırak / Ben seçeceğim
-GORSEL_BEKLE   = "GORSEL_BEKLE"    # Kullanıcıdan fotoğraf bekleniyor
-ISLEM_BEKLE    = "ISLEM_BEKLE"     # Backend işlemi sürüyor
-SONUC_ONAY     = "SONUC_ONAY"      # Sonuç gösterildi, onay bekleniyor
+# ── Kategoriler ───────────────────────────────────────────────────────────────
+KAT_GIYIM = "giyim"
+KAT_CAFE = "cafe_restoran"
+
+# ── State sabitleri ───────────────────────────────────────────────────────────
+GIRIS = "GIRIS"  # İlk mesaj — kayıt kontrolü + menü göster
+ICERIK_SECIM = "ICERIK_SECIM"  # İçerik türü seçimi bekleniyor
+ADET_SECIM = "ADET_SECIM"  # Post için kaç fotoğraf? (1-5)
+STIL_MENU = "STIL_MENU"  # Yapay zekaya bırak / Ben seçeceğim
+
+# Giyim manuel alt-akışı
+MANUEL_CINSIYET = "MANUEL_CINSIYET"
+MANUEL_YAS = "MANUEL_YAS"
+MANUEL_MODEL = "MANUEL_MODEL"
+MANUEL_CEKIM = "MANUEL_CEKIM"
+
+# Cafe/restoran manuel alt-akışı
+CAFE_KONU = "CAFE_KONU"  # Ne paylaşıyorsun?
+CAFE_ORTAM = "CAFE_ORTAM"  # Çekim ortamı
+CAFE_ISIK = "CAFE_ISIK"  # Işık / zaman
+CAFE_TON = "CAFE_TON"  # Ton / his
+
+GORSEL_BEKLE = "GORSEL_BEKLE"
+ISLEM_BEKLE = "ISLEM_BEKLE"
+SONUC_ONAY = "SONUC_ONAY"
+TEKRAR_MENU = "TEKRAR_MENU"
+ACIKLAMA_ONAY = "ACIKLAMA_ONAY"
+ACIKLAMA_YAZI = "ACIKLAMA_YAZI"
+
+ANA_MENU = GIRIS  # geriye dönük uyumluluk
 
 
-# ── Kullanıcı oturumu ────────────────────────────────────────────────────────
+# ── Kullanıcı oturumu ─────────────────────────────────────────────────────────
 @dataclass
 class UserSession:
     phone: str
-    state: str = ANA_MENU
+    state: str = GIRIS
 
-    # Kullanıcının seçimleri
-    icerik_turu: Optional[str] = None   # "post" | "reels" | "story" | "carousel"
-    foto_adet: Optional[int] = None     # 1-5 (sadece post için)
+    # Hesap kategorisi (backend'den gelir)
+    kategori: Optional[str] = None  # KAT_GIYIM | KAT_CAFE
+
+    # Ortak seçimler
+    icerik_turu: Optional[str] = None
+    foto_adet: Optional[int] = None
     stil_tercihi: Optional[str] = None  # "auto" | "manual"
 
-    # Son üretilen görselin URL'i (tekrar üret durumunda yeniden kullanılabilir)
-    son_gorsel_url: Optional[str] = None
+    # Giyim manuel tercihleri
+    cinsiyet: Optional[str] = None
+    yas_grubu: Optional[str] = None
+    model_kullanim: Optional[str] = None
+    cekim_tipi: Optional[str] = None
 
-    # Hata sayacı (takılma önleme)
+    # Cafe/restoran manuel tercihleri
+    cafe_konu: Optional[str] = (
+        None  # "yemek" | "icecek" | "tatli" | "atmosfer" | "menu"
+    )
+    cafe_ortam: Optional[str] = (
+        None  # "masa_ustu" | "servis" | "ic_mekan" | "dis_mekan"
+    )
+    cafe_isik: Optional[str] = None  # "gunduz" | "gece" | "studyo"
+    cafe_ton: Optional[str] = None  # "luks" | "sicak" | "eglenceli" | "rustik"
+
+    # Sonuç
+    son_gorsel_url: Optional[str] = None
+    son_aciklama: Optional[str] = None
+
     hata_sayaci: int = 0
 
 
-# ── Thread-safe state deposu ─────────────────────────────────────────────────
+# ── Thread-safe state deposu ──────────────────────────────────────────────────
 class StateStore:
     def __init__(self):
         self._store: dict[str, UserSession] = {}
@@ -47,7 +89,6 @@ class StateStore:
             return self._store[phone]
 
     def update(self, phone: str, **kwargs):
-        """Birden fazla alanı atomik olarak günceller."""
         with self._lock:
             session = self._store.setdefault(phone, UserSession(phone=phone))
             for key, value in kwargs.items():
@@ -57,10 +98,8 @@ class StateStore:
         self.update(phone, state=state)
 
     def reset(self, phone: str):
-        """Oturumu tamamen sıfırlar (başa döner)."""
         with self._lock:
             self._store[phone] = UserSession(phone=phone)
 
 
-# Uygulama genelinde tek instance
 store = StateStore()
