@@ -9,9 +9,8 @@ import requests
 
 logger = logging.getLogger(__name__)
 
-ACCESS_TOKEN = os.getenv("WHATSAPP_ACCESS_TOKEN")
-PHONE_NUMBER_ID = os.getenv("WHATSAPP_PHONE_NUMBER_ID")
-
+ACCESS_TOKEN     = os.getenv("WHATSAPP_ACCESS_TOKEN")
+PHONE_NUMBER_ID  = os.getenv("WHATSAPP_PHONE_NUMBER_ID")
 API_URL          = f"https://graph.facebook.com/v24.0/{PHONE_NUMBER_ID}/messages"
 MEDIA_API_URL    = f"https://graph.facebook.com/v24.0/{PHONE_NUMBER_ID}/media"
 
@@ -138,20 +137,22 @@ def send_image_file(to: str, path: str, caption: str = "") -> bool:
 
 
 # ── WhatsApp'tan gelen görseli indir ─────────────────────────────────────────
-def download_image(media_id: str) -> bytes | None:
-    """Kullanıcının gönderdiği görseli byte olarak indir."""
-    try:
-        meta = requests.get(
-            f"https://graph.facebook.com/v24.0/{media_id}",
-            headers={"Authorization": f"Bearer {ACCESS_TOKEN}"},
-            timeout=10,
-        ).json()
-        img = requests.get(
-            meta["url"],
-            headers={"Authorization": f"Bearer {ACCESS_TOKEN}"},
-            timeout=30,
-        )
-        return img.content
-    except Exception as e:
-        logger.error(f"Görsel indirme hatası: {e}")
-        return None
+def download_image(media_id: str, retries: int = 2) -> bytes | None:
+    """Kullanıcının gönderdiği görseli byte olarak indir. Hata durumunda retry yapar."""
+    for attempt in range(1, retries + 1):
+        try:
+            meta = requests.get(
+                f"https://graph.facebook.com/v24.0/{media_id}",
+                headers={"Authorization": f"Bearer {ACCESS_TOKEN}"},
+                timeout=30,
+            ).json()
+            img = requests.get(
+                meta["url"],
+                headers={"Authorization": f"Bearer {ACCESS_TOKEN}"},
+                timeout=60,
+            )
+            return img.content
+        except Exception as e:
+            logger.warning(f"Görsel indirme hatası (deneme {attempt}/{retries}): {e}")
+    logger.error(f"Görsel indirilemedi: {media_id}")
+    return None

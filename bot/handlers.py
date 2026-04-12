@@ -43,7 +43,7 @@ MSG_KAYTISIZ = (
     f"Hemen kayıt olmak için:\n{KAYIT_URL}"
 )
 MSG_IPTAL = (
-    "İşlem iptal edildi. 🔄\n"
+    "İşlem iptal edildi 🚫!\n"
     "Yeni bir içerik oluşturmak için herhangi bir mesaj gönder."
 )
 MSG_ADET_SOR = "Bu post için kaç fotoğraf olsun? (1 ile 5 arasında)"
@@ -76,13 +76,10 @@ CINSIYET_ROWS = [
     ("c_unisex", "Unisex", ""),
 ]
 YAS_ROWS = [
-    ("y_0_2", "0-2", "Bebek"),
-    ("y_3_6", "3-6", "Küçük çocuk"),
-    ("y_7_12", "7-12", "Çocuk"),
-    ("y_13_19", "13-19", "Genç"),
-    ("y_20_34", "20-34", "Genç yetişkin"),
-    ("y_35_55", "35-55", "Yetişkin"),
-    ("y_55p", "55+", "Kıdemli"),
+    ("y_cocuk",   "Çocuk",    "0-12 yaş"),
+    ("y_genc",    "Genç",     "13-19 yaş"),
+    ("y_yetiskin","Yetişkin", "20-54 yaş"),
+    ("y_yasli",   "Yaşlı",    "55+ yaş"),
 ]
 MODEL_ROWS = [
     ("m_model", "Model", "İnsan modelle çekim"),
@@ -280,13 +277,10 @@ def _handle_selection(phone: str, state: str, selection: str):
         return
     if state == MANUEL_YAS:
         d = {
-            "y_0_2": "0-2",
-            "y_3_6": "3-6",
-            "y_7_12": "7-12",
-            "y_13_19": "13-19",
-            "y_20_34": "20-34",
-            "y_35_55": "35-55",
-            "y_55p": "55+",
+            "y_cocuk":    "cocuk",
+            "y_genc":     "genc",
+            "y_yetiskin": "yetiskin",
+            "y_yasli":    "yasli",
         }.get(selection)
         if d:
             store.update(phone, yas_grubu=d, state=MANUEL_MODEL)
@@ -431,8 +425,8 @@ def _handle_gorsel(phone: str, msg: dict):
 
     img_bytes = wa.download_image(msg["image"]["id"])
     if not img_bytes:
-        wa.send_text(phone, MSG_HATA)
         store.set_state(phone, GORSEL_BEKLE)
+        wa.send_text(phone, "Fotoğrafı alamadım, lütfen tekrar gönderir misin? 📸")
         return
 
     wa.send_text(phone, "Fotoğrafın alındı ✅")
@@ -504,7 +498,7 @@ def _send_tekrar_menu(phone: str):
         [
             ("tekrar_ai", "Yapay zekaya bırak"),
             ("tekrar_manuel", "Ben seçeceğim"),
-            ("tekrar_ayni", "Aynı seçimleri kullan"),
+            ("tekrar_ayni", "Aynı tercihlerle"),
         ],
     )
 
