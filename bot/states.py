@@ -19,32 +19,35 @@ KAT_GIYIM = "giyim"
 KAT_CAFE = "cafe_restoran"
 
 # ── State sabitleri ───────────────────────────────────────────────────────────
-GIRIS = "GIRIS"  # İlk mesaj — hoşgeldin + email sor
-BEKLE_EMAIL = "BEKLE_EMAIL"  # Email girişi bekleniyor
-ICERIK_SECIM = "ICERIK_SECIM"  # İçerik türü seçimi bekleniyor
-ADET_SECIM = "ADET_SECIM"  # Post için kaç fotoğraf? (1-5)
-STIL_MENU = "STIL_MENU"  # Yapay zekaya bırak / Ben seçeceğim
+# Akış (frontend ile birebir):
+#   1. Karşılama / auth
+#   2. CINSIYET_SECIM  — Gender (optional, "atla" seçeneği var)
+#   3. YAS_SECIM       — Age group (optional, "atla" seçeneği var)
+#   4. ENHANCE_SECIM   — Enhancement: "Orijinal" vs "Yapay Zeka (Virtual Try-On)"
+#   5. PROMPT_YAZI     — Campaign mood / scene (optional free text, "atla" yazılabilir)
+#   6. GORSEL_BEKLE    — Fotoğraf gönder
+#   7. ISLEM_BEKLE     — AI üretimi devam ediyor
+#   8. SONUC_ONAY      — Görselleri beğendin mi?
+#   9. ACIKLAMA_ONAY   — Açıklamayı onayla / düzenle / tekrar üret
+#  10. Publish → reset
 
-# Giyim manuel alt-akışı
-MANUEL_CINSIYET = "MANUEL_CINSIYET"
-MANUEL_YAS = "MANUEL_YAS"
-MANUEL_MODEL = "MANUEL_MODEL"
-MANUEL_CEKIM = "MANUEL_CEKIM"
+GIRIS          = "GIRIS"           # İlk mesaj — karşılama + auth
+BEKLE_EMAIL    = "BEKLE_EMAIL"     # Email girişi bekleniyor
+ANA_MENU       = "ANA_MENU"        # Ana menü: içerik üret / planlarım / istatistik
 
-# Cafe/restoran manuel alt-akışı
-CAFE_KONU = "CAFE_KONU"  # Ne paylaşıyorsun?
-CAFE_ORTAM = "CAFE_ORTAM"  # Çekim ortamı
-CAFE_ISIK = "CAFE_ISIK"  # Işık / zaman
-CAFE_TON = "CAFE_TON"  # Ton / his
+CINSIYET_SECIM = "CINSIYET_SECIM"  # Target gender (optional)
+YAS_SECIM      = "YAS_SECIM"       # Age group (optional)
+ENHANCE_SECIM  = "ENHANCE_SECIM"   # Enhancement type seçimi
+PROMPT_YAZI    = "PROMPT_YAZI"     # Campaign mood / scene free text (optional)
 
-GORSEL_BEKLE = "GORSEL_BEKLE"
-ISLEM_BEKLE = "ISLEM_BEKLE"
-SONUC_ONAY = "SONUC_ONAY"
-TEKRAR_MENU = "TEKRAR_MENU"
-ACIKLAMA_ONAY = "ACIKLAMA_ONAY"
-ACIKLAMA_YAZI = "ACIKLAMA_YAZI"
+GORSEL_BEKLE   = "GORSEL_BEKLE"    # Fotoğraf bekleniyor
+ISLEM_BEKLE    = "ISLEM_BEKLE"     # AI üretimi devam ediyor
+SONUC_ONAY     = "SONUC_ONAY"      # Görsel onayı
+ACIKLAMA_ONAY  = "ACIKLAMA_ONAY"   # Caption onayı
+ACIKLAMA_YAZI  = "ACIKLAMA_YAZI"   # Kullanıcı kendi yazıyor
+PLAN_SECIM     = "PLAN_SECIM"      # Şimdi paylaş / planla / taslak
+TARIH_YAZI     = "TARIH_YAZI"      # Tarih/saat girişi (planlama için)
 
-ANA_MENU = GIRIS  # geriye dönük uyumluluk
 
 
 # ── Kullanıcı oturumu ─────────────────────────────────────────────────────────
@@ -55,34 +58,24 @@ class UserSession:
     last_activity: float = field(default_factory=time.time)
 
     # Hesap bilgileri
-    kategori: Optional[str] = None  # KAT_GIYIM | KAT_CAFE
+    kategori: Optional[str] = None
     email: Optional[str] = None
     company_industry: Optional[str] = None
+    bot_token: Optional[str] = None
 
-    # Ortak seçimler
-    icerik_turu: Optional[str] = None
-    foto_adet: Optional[int] = None
-    stil_tercihi: Optional[str] = None  # "auto" | "manual"
+    # Hedef kitle (frontend Upload step — hepsi optional)
+    cinsiyet: Optional[str] = None   # "female" | "male" | "unisex" | None
+    yas_grubu: Optional[str] = None  # "child" | "young" | "adult" | "old" | None
 
-    # Giyim manuel tercihleri
-    cinsiyet: Optional[str] = None
-    yas_grubu: Optional[str] = None
-    model_kullanim: Optional[str] = None
-    cekim_tipi: Optional[str] = None
-
-    # Cafe/restoran manuel tercihleri
-    cafe_konu: Optional[str] = (
-        None  # "yemek" | "icecek" | "tatli" | "atmosfer" | "menu"
-    )
-    cafe_ortam: Optional[str] = (
-        None  # "masa_ustu" | "servis" | "ic_mekan" | "dis_mekan"
-    )
-    cafe_isik: Optional[str] = None  # "gunduz" | "gece" | "studyo"
-    cafe_ton: Optional[str] = None  # "luks" | "sicak" | "eglenceli" | "rustik"
+    # Görsel geliştirme (frontend Enhance step)
+    enhancement: Optional[str] = None  # "none" | "tryon"
+    user_prompt: Optional[str] = None  # Campaign mood / scene (optional free text)
 
     # Sonuç
     son_gorsel_urls: list[str] = field(default_factory=list)
+    son_job_id: Optional[str] = None
     son_aciklama: Optional[str] = None
+    son_scheduled_at: Optional[str] = None  # ISO-8601 UTC, planlama seçilince set edilir
 
     hata_sayaci: int = 0
 
@@ -123,7 +116,6 @@ class StateStore:
             self._store[phone] = UserSession(phone=phone)
 
     def is_expired(self, phone: str) -> bool:
-        """Session'ın timeout olup olmadığını kontrol et."""
         with self._lock:
             session = self._store.get(phone)
             if not session:

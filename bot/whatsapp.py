@@ -96,14 +96,53 @@ def send_list(to: str, body: str, button_label: str, rows: list[tuple[str, str, 
     _post(payload)
 
 
-# ── Görsel gönder (URL'den) ───────────────────────────────────────────────────
+# ── Görsel gönder (URL'den — bytes olarak indirir, Media API ile yükler) ──────
 def send_image_url(to: str, url: str, caption: str = ""):
-    """Backend'den dönen direkt URL ile görsel gönder."""
+    """URL'den görseli indir ve WhatsApp Media API aracılığıyla gönder.
+
+    WhatsApp'ın kendi sunucuları localhost URL'lerine erişemeyeceğinden,
+    görseli önce yerel olarak indirip Media API'ye yüklüyoruz.
+    """
+    try:
+        r = requests.get(url, timeout=30)
+        r.raise_for_status()
+        image_bytes = r.content
+        content_type = r.headers.get("Content-Type", "image/jpeg").split(";")[0].strip()
+    except Exception as e:
+        logger.error(f"Görsel URL'den indirilemedi ({url}): {e}")
+        return
+
+    _send_image_bytes(to, image_bytes, content_type, caption)
+
+
+def _send_image_bytes(to: str, image_bytes: bytes, content_type: str = "image/jpeg", caption: str = ""):
+    """Ham görsel byte'larını WhatsApp Media API'ye yükle ve gönder."""
+    ext_map = {"image/jpeg": "photo.jpg", "image/png": "photo.png", "image/webp": "photo.webp"}
+    filename = ext_map.get(content_type, "photo.jpg")
+    try:
+        r = requests.post(
+            MEDIA_API_URL,
+            headers={"Authorization": f"Bearer {ACCESS_TOKEN}"},
+            files={
+                "file": (filename, image_bytes, content_type),
+                "messaging_product": (None, "whatsapp"),
+            },
+            timeout=30,
+        )
+        r.raise_for_status()
+        media_id = r.json().get("id")
+        if not media_id:
+            logger.error(f"Media API'den media_id alınamadı: {r.text}")
+            return
+    except Exception as e:
+        logger.error(f"Görsel Media API'ye yüklenemedi: {e}")
+        return
+
     _post({
         "messaging_product": "whatsapp",
         "to": to,
         "type": "image",
-        "image": {"link": url, "caption": caption},
+        "image": {"id": media_id, "caption": caption},
     })
 
 

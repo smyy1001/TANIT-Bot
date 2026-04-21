@@ -64,5 +64,5 @@ def webhook():
 
 
 if __name__ == "__main__":
-    logger.info("Bot başlatılıyor... (MOCK_MODE aktif)")
+    logger.info("Bot başlatılıyor...")
     app.run(port=5000, debug=False)
