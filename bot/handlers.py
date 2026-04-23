@@ -17,6 +17,7 @@ Bot akışı frontend ile birebir eşleştirilmiştir:
 
 import logging
 import os
+import re
 from datetime import datetime, timezone, timedelta
 
 from . import whatsapp as wa
@@ -31,6 +32,8 @@ from .states import (
     CINSIYET_SECIM,
     YAS_SECIM,
     ENHANCE_SECIM,
+    POST_TIPI_SECIM,
+    POST_TIPI_ONAY,
     PROMPT_YAZI,
     GORSEL_BEKLE,
     ISLEM_BEKLE,
@@ -75,8 +78,16 @@ YAS_ROWS = [
     ("y_atla",     "Atla ↩",  "AI otomatik seçer"),
 ]
 ENHANCE_BUTONLARI = [
-    ("btn_tryon",    "AI Try-On ✨"),
-    ("btn_orijinal", "Orijinal 🖼️"),
+    ("btn_tryon",    "Yapay Zeka Sihri ✨"),
+    ("btn_orijinal", "Orijinal 📷"),
+]
+
+# Post türleri: (id, Türkçe ad, API değeri, sadece tryon'da göster)
+POST_TIPI_SECENEKLER = [
+    ("pt_urun",    "Ürün Fotoğrafı",   "product_shot",  False),
+    ("pt_manken",  "Manken Giydirme",  "model_wearing", True),
+    ("pt_cekim",   "Fotoğraf Çekimi",  "photo_shoot",   False),
+    ("pt_izgara",  "2×2 Izgara",       "grid",          False),
 ]
 SONUC_BUTONLARI = [
     ("btn_begendim", "Beğendim ✅"),
@@ -146,7 +157,7 @@ def handle_message(msg: dict):
         return
 
     # Button-reply states
-    _BTN_ONLY = (ANA_MENU, ENHANCE_SECIM, SONUC_ONAY, ACIKLAMA_ONAY, PLAN_SECIM, "TARIH_ONAY")
+    _BTN_ONLY = (ANA_MENU, ENHANCE_SECIM, POST_TIPI_ONAY, SONUC_ONAY, ACIKLAMA_ONAY, PLAN_SECIM, "TARIH_ONAY")
     if session.state in _BTN_ONLY:
         if msg_type == "interactive":
             bid = msg.get("interactive", {}).get("button_reply", {}).get("id", "")
@@ -155,6 +166,16 @@ def handle_message(msg: dict):
                 return
         wa.send_text(phone, MSG_ANLAYAMADIM)
         _resend_current_menu(phone, session.state)
+        return
+
+    # Post türü çoklu seçim (numara girişi)
+    if session.state == POST_TIPI_SECIM:
+        if msg_type == "text":
+            body = msg.get("text", {}).get("body", "").strip()
+            _handle_post_tipi_secim(phone, body)
+        else:
+            wa.send_text(phone, "Lütfen numaraları yazarak seçimini belirt. ✍️")
+            _resend_current_menu(phone, POST_TIPI_SECIM)
         return
 
     # Free-text campaign prompt (optional — "atla" veya herhangi bir metin)
@@ -296,8 +317,8 @@ def _handle_selection(phone: str, state: str, selection: str):
         wa.send_text(
             phone,
             "Görselinizi nasıl işleyelim?\n\n"
-            "✨ AI Try-On — kıyafetinizi bir model üzerinde gösterir\n"
-            "🖼️ Orijinal — fotoğrafınız olduğu gibi kullanılır",
+            "✨ *Yapay Zeka Sihri* — kıyafetinizi bir Yapay Zeka ile güzelleştirin\n"
+            "📷 *Orijinal* — fotoğrafınız olduğu gibi paylaşın",
         )
         wa.send_buttons(phone, "Tercihini seç:", ENHANCE_BUTONLARI)
         return
@@ -305,18 +326,23 @@ def _handle_selection(phone: str, state: str, selection: str):
     # Step 4: Enhancement type
     if state == ENHANCE_SECIM:
         if selection == "btn_tryon":
-            store.update(phone, enhancement="tryon", state=PROMPT_YAZI)
+            store.update(phone, enhancement="tryon")
         elif selection == "btn_orijinal":
-            store.update(phone, enhancement="none", state=PROMPT_YAZI)
+            store.update(phone, enhancement="none")
         else:
             _resend_current_menu(phone, state)
             return
-        wa.send_text(
-            phone,
-            "Sahne veya atmosfer tarif etmek ister misin? (Opsiyonel)\n\n"
-            "Örnek: _dış mekan, yaz havası, altın saat ışığı_\n\n"
-            "Atlamak için *atla* yaz.",
-        )
+        _send_post_tipi_secim(phone)
+        return
+
+    # Step 4b: Post türü onayı
+    if state == POST_TIPI_ONAY:
+        if selection == "pt_onay_tamam":
+            _post_tipi_onaylandi(phone)
+        elif selection == "pt_onay_degistir":
+            _send_post_tipi_secim(phone)
+        else:
+            _resend_current_menu(phone, state)
         return
 
     # Step 8: Görsel onayı
@@ -473,6 +499,7 @@ def _handle_gorsel(phone: str, msg: dict):
         cinsiyet=session.cinsiyet,
         yas_grubu=session.yas_grubu,
         user_prompt=session.user_prompt,
+        post_types=session.secili_post_tipleri or None,
     )
 
     # Kullanıcı "iptal" yazmışsa state ANA_MENU'ye dönmüştür
@@ -610,6 +637,73 @@ def _paylasimi_tamamla(phone: str, save_as_draft: bool = False, scheduled_at: st
         )
 
 
+def _send_post_tipi_secim(phone: str):
+    session = store.get(phone)
+    is_tryon = session.enhancement == "tryon"
+    secenekler = [s for s in POST_TIPI_SECENEKLER if not s[3] or is_tryon]
+    lines = ["Hangi post türlerini oluşturalım? 🎨\n"]
+    for i, (_, isim, _, _) in enumerate(secenekler, 1):
+        lines.append(f"{i}. {isim}")
+    lines.append(
+        "\nNumaraları virgülle ya da boşlukla yaz.\n"
+        "Örnek: _1 3_ veya _1, 2, 3_\n\n"
+        "*Tümünü seç* için *hepsi* yaz."
+    )
+    store.update(phone, state=POST_TIPI_SECIM)
+    wa.send_text(phone, "\n".join(lines))
+
+
+def _handle_post_tipi_secim(phone: str, body: str):
+    session = store.get(phone)
+    is_tryon = session.enhancement == "tryon"
+    secenekler = [s for s in POST_TIPI_SECENEKLER if not s[3] or is_tryon]
+
+    if body.lower() in ("hepsi", "hepsini", "tümü", "tumü", "tumu"):
+        secili = [s[2] for s in secenekler]
+    else:
+        nums = re.findall(r"\d+", body)
+        secili = []
+        gecersiz = []
+        for n in nums:
+            idx = int(n) - 1
+            if 0 <= idx < len(secenekler):
+                api_val = secenekler[idx][2]
+                if api_val not in secili:
+                    secili.append(api_val)
+            else:
+                gecersiz.append(n)
+        if gecersiz:
+            wa.send_text(phone, f"Geçersiz numara(lar): {', '.join(gecersiz)}. Lütfen tekrar dene.")
+            _send_post_tipi_secim(phone)
+            return
+        if not secili:
+            wa.send_text(phone, "En az bir tür seçmelisin. 👇")
+            _resend_current_menu(phone, POST_TIPI_SECIM)
+            return
+
+    isim_map = {s[2]: s[1] for s in POST_TIPI_SECENEKLER}
+    secili_isimler = "\n".join(f"✅ {isim_map[v]}" for v in secili)
+    store.update(phone, secili_post_tipleri=secili, state=POST_TIPI_ONAY)
+    wa.send_buttons(
+        phone,
+        f"Seçilen içerik türleri:\n\n{secili_isimler}",
+        [
+            ("pt_onay_tamam",    "Tamamla ✅"),
+            ("pt_onay_degistir", "Değiştir 🔄"),
+        ],
+    )
+
+
+def _post_tipi_onaylandi(phone: str):
+    store.set_state(phone, PROMPT_YAZI)
+    wa.send_text(
+        phone,
+        "Sahne veya atmosfer tarif etmek ister misin? (Opsiyonel)\n\n"
+        "Örnek: _dış mekan, yaz havası, altın saat ışığı_\n\n"
+        "Atlamak için *atla* yaz.",
+    )
+
+
 def _resend_current_menu(phone: str, state: str):
     s = store.get(phone)
     {
@@ -621,6 +715,12 @@ def _resend_current_menu(phone: str, state: str):
         ),
         ENHANCE_SECIM: lambda: wa.send_buttons(
             phone, "Görsel işleme tercihini seç:", ENHANCE_BUTONLARI
+        ),
+        POST_TIPI_SECIM: lambda: _send_post_tipi_secim(phone),
+        POST_TIPI_ONAY:  lambda: wa.send_buttons(
+            phone,
+            "Seçilen türleri onaylıyor musun?",
+            [("pt_onay_tamam", "Tamamla ✅"), ("pt_onay_degistir", "Değiştir 🔄")],
         ),
         PROMPT_YAZI: lambda: wa.send_text(
             phone, "Sahne / atmosfer yaz ya da *atla* yaz:"

@@ -40,6 +40,9 @@ YAS_SECIM      = "YAS_SECIM"       # Age group (optional)
 ENHANCE_SECIM  = "ENHANCE_SECIM"   # Enhancement type seçimi
 PROMPT_YAZI    = "PROMPT_YAZI"     # Campaign mood / scene free text (optional)
 
+POST_TIPI_SECIM = "POST_TIPI_SECIM"   # Post türü numara girişi
+POST_TIPI_ONAY  = "POST_TIPI_ONAY"   # Seçilen türlerin onayı (Tamamla / Değiştir)
+
 GORSEL_BEKLE   = "GORSEL_BEKLE"    # Fotoğraf bekleniyor
 ISLEM_BEKLE    = "ISLEM_BEKLE"     # AI üretimi devam ediyor
 SONUC_ONAY     = "SONUC_ONAY"      # Görsel onayı
@@ -70,6 +73,7 @@ class UserSession:
     # Görsel geliştirme (frontend Enhance step)
     enhancement: Optional[str] = None  # "none" | "tryon"
     user_prompt: Optional[str] = None  # Campaign mood / scene (optional free text)
+    secili_post_tipleri: list[str] = field(default_factory=list)  # Seçilen post türleri
 
     # Sonuç
     son_gorsel_urls: list[str] = field(default_factory=list)

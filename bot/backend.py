@@ -153,6 +153,7 @@ def generate_images(
     cinsiyet: str | None = None,
     yas_grubu: str | None = None,
     user_prompt: str | None = None,
+    post_types: list[str] | None = None,
 ) -> tuple[list[str], str | None]:
     """
     Görselleri backend'de üretir.
@@ -169,14 +170,17 @@ def generate_images(
 
     # 1. İşi başlat
     try:
+        form_data = {
+            "enhancement": enhancement,
+            "cinsiyet":    cinsiyet or "",
+            "yas_grubu":   yas_grubu or "",
+            "user_prompt": user_prompt or "",
+        }
+        if post_types:
+            form_data["post_types"] = ",".join(post_types)
         r = requests.post(
             f"{BACKEND_URL}/api/bot/generate",
-            data={
-                "enhancement": enhancement,
-                "cinsiyet":    cinsiyet or "",
-                "yas_grubu":   yas_grubu or "",
-                "user_prompt": user_prompt or "",
-            },
+            data=form_data,
             files={"image": ("photo.jpg", image_bytes, "image/jpeg")},
             headers=headers,
             timeout=30,
