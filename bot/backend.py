@@ -253,7 +253,7 @@ def publish_content(
                 "save_as_draft": save_as_draft,
             },
             headers={"Authorization": f"Bearer {bot_token}"},
-            timeout=30,
+            timeout=180,  # carousel publish can take >30s (per-image poll + parent poll)
         )
         r.raise_for_status()
         return r.json().get("success", False)
