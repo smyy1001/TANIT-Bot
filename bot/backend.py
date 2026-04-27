@@ -67,9 +67,10 @@ def check_user_by_phone(phone: str) -> dict | None:
         if r.status_code == 200:
             data = r.json()
             return {
-                "kategori":         data.get("kategori", "giyim"),
-                "company_industry": data.get("company_industry"),
-                "bot_token":        data.get("bot_token"),
+                "kategori":              data.get("kategori", "giyim"),
+                "company_industry":      data.get("company_industry"),
+                "bot_token":             data.get("bot_token"),
+                "has_instagram_account": bool(data.get("has_instagram_account", False)),
             }
         return None
     except Exception as e:
@@ -87,9 +88,10 @@ def check_user_by_email(email: str) -> dict | None:
         if r.status_code == 200:
             data = r.json()
             return {
-                "kategori":         data.get("kategori", "giyim"),
-                "company_industry": data.get("company_industry"),
-                "bot_token":        data.get("bot_token"),
+                "kategori":              data.get("kategori", "giyim"),
+                "company_industry":      data.get("company_industry"),
+                "bot_token":             data.get("bot_token"),
+                "has_instagram_account": bool(data.get("has_instagram_account", False)),
             }
         return None
     except Exception as e:
@@ -234,6 +236,83 @@ def generate_images(
 
 # ── Yayına gönder ─────────────────────────────────────────────────────────────
 
+# ── Food (cafe / restoran) görsel üretimi ────────────────────────────────────
+
+
+def generate_food_images(
+    bot_token: str,
+    image_bytes: bytes,
+    post_types: list[str] | None = None,  # ["studio", "ingredients", "in_use"]
+    aspect_preset: str = "instagram_post",  # "instagram_post" | "story"
+) -> tuple[list[str], str | None, str | None]:
+    """
+    Cafe / restoran için food pipeline görselleri üretir.
+
+    1. POST /api/bot/food multipart ile işi başlatır.
+    2. GET  /api/bot/food/{job_id} ile polling yapar.
+    3. COMPLETED olunca (urls, job_id, detected_category) döner.
+       FAILED veya timeout'ta ([], None, None) döner.
+    """
+    headers = {"Authorization": f"Bearer {bot_token}"}
+
+    try:
+        form_data = {"aspect_preset": aspect_preset}
+        if post_types:
+            form_data["post_types"] = ",".join(post_types)
+        r = requests.post(
+            f"{BACKEND_URL}/api/bot/food",
+            data=form_data,
+            files={"image": ("photo.jpg", image_bytes, "image/jpeg")},
+            headers=headers,
+            timeout=30,
+        )
+        r.raise_for_status()
+        job_id = r.json().get("job_id")
+        if not job_id:
+            logger.error("generate_food_images: backend job_id dönmedi")
+            return [], None, None
+        logger.info(f"generate_food_images: iş başlatıldı job_id={job_id}")
+    except Exception as e:
+        logger.error(f"generate_food_images başlatma hatası: {e}")
+        return [], None, None
+
+    deadline = time.time() + _GENERATE_TIMEOUT
+    while time.time() < deadline:
+        time.sleep(_GENERATE_POLL_INTERVAL)
+        try:
+            poll = requests.get(
+                f"{BACKEND_URL}/api/bot/food/{job_id}",
+                headers=headers,
+                timeout=10,
+            )
+            poll.raise_for_status()
+            data = poll.json()
+            job_status = data.get("status", "")
+            logger.info(f"generate_food_images polling job_id={job_id} status={job_status}")
+
+            if job_status == "COMPLETED":
+                raw_urls = data.get("urls", [])
+                urls = [_resolve_url(u) for u in raw_urls]
+                category = data.get("detected_category")
+                if not urls:
+                    logger.warning("generate_food_images: iş tamamlandı ama URL yok")
+                return urls, job_id, category
+
+            if job_status == "FAILED":
+                logger.error(f"generate_food_images: iş başarısız job_id={job_id}")
+                return [], None, None
+
+        except Exception as e:
+            logger.error(f"generate_food_images polling hatası: {e}")
+            return [], None, None
+
+    logger.error(f"generate_food_images: zaman aşımı ({_GENERATE_TIMEOUT}s) job_id={job_id}")
+    return [], None, None
+
+
+PUBLISH_ERROR_INSTAGRAM_MISSING = "instagram_not_linked"
+
+
 def publish_content(
     bot_token: str,
     caption: str,
@@ -241,7 +320,12 @@ def publish_content(
     job_id: str | None = None,
     scheduled_at: str | None = None,  # ISO-8601 UTC string, e.g. "2026-04-22T18:00:00Z"
     save_as_draft: bool = False,
-) -> bool:
+) -> tuple[bool, str | None]:
+    """Publish/schedule/draft via backend.
+
+    Returns (success, error_code). On HTTP 409 with detail.error == "instagram_not_linked"
+    the bot must show a warning ("connect IG in your profile") and not crash.
+    """
     try:
         r = requests.post(
             f"{BACKEND_URL}/api/bot/publish",
@@ -253,10 +337,17 @@ def publish_content(
                 "save_as_draft": save_as_draft,
             },
             headers={"Authorization": f"Bearer {bot_token}"},
-            timeout=180,  # carousel publish can take >30s (per-image poll + parent poll)
+            timeout=180,
         )
+        if r.status_code == 409:
+            try:
+                detail = r.json().get("detail")
+            except Exception:
+                detail = None
+            if isinstance(detail, dict) and detail.get("error") == PUBLISH_ERROR_INSTAGRAM_MISSING:
+                return False, PUBLISH_ERROR_INSTAGRAM_MISSING
         r.raise_for_status()
-        return r.json().get("success", False)
+        return r.json().get("success", False), None
     except Exception as e:
         logger.error(f"Publishing error: {e}")
-        return False
+        return False, None

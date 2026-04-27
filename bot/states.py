@@ -35,10 +35,19 @@ GIRIS          = "GIRIS"           # İlk mesaj — karşılama + auth
 BEKLE_EMAIL    = "BEKLE_EMAIL"     # Email girişi bekleniyor
 ANA_MENU       = "ANA_MENU"        # Ana menü: içerik üret / planlarım / istatistik
 
-CINSIYET_SECIM = "CINSIYET_SECIM"  # Target gender (optional)
-YAS_SECIM      = "YAS_SECIM"       # Age group (optional)
+CINSIYET_SECIM = "CINSIYET_SECIM"  # [giyim] Target gender (optional)
+YAS_SECIM      = "YAS_SECIM"       # [giyim] Age group (optional)
 ENHANCE_SECIM  = "ENHANCE_SECIM"   # Enhancement type seçimi
 PROMPT_YAZI    = "PROMPT_YAZI"     # Campaign mood / scene free text (optional)
+
+# Cafe / restoran kategorisi için ayrı soru akışı
+CAFE_OUTPUT_SECIM = "CAFE_OUTPUT_SECIM"  # studio/ingredients/in_use multi-select (numara girişi)
+CAFE_OUTPUT_ONAY  = "CAFE_OUTPUT_ONAY"   # Seçilen output'ların onayı
+CAFE_ASPECT_SECIM = "CAFE_ASPECT_SECIM"  # Instagram post (4:5) vs Story (9:16)
+
+# Geriye dönük uyumluluk — eski isimlerin kullanıldığı yerler kırılmasın diye
+CAFE_SORU_1 = CAFE_OUTPUT_SECIM
+CAFE_SORU_2 = CAFE_ASPECT_SECIM
 
 POST_TIPI_SECIM = "POST_TIPI_SECIM"   # Post türü numara girişi
 POST_TIPI_ONAY  = "POST_TIPI_ONAY"   # Seçilen türlerin onayı (Tamamla / Değiştir)
@@ -65,6 +74,7 @@ class UserSession:
     email: Optional[str] = None
     company_industry: Optional[str] = None
     bot_token: Optional[str] = None
+    has_instagram_account: bool = False  # False → publish/schedule disabled, only draft allowed
 
     # Hedef kitle (frontend Upload step — hepsi optional)
     cinsiyet: Optional[str] = None   # "female" | "male" | "unisex" | None
@@ -74,6 +84,10 @@ class UserSession:
     enhancement: Optional[str] = None  # "none" | "tryon"
     user_prompt: Optional[str] = None  # Campaign mood / scene (optional free text)
     secili_post_tipleri: list[str] = field(default_factory=list)  # Seçilen post türleri
+
+    # Cafe / restoran (food pipeline) tercihleri
+    secili_food_post_tipleri: list[str] = field(default_factory=list)  # studio/ingredients/in_use altkümesi
+    food_aspect_preset: Optional[str] = None  # "instagram_post" | "story"
 
     # Sonuç
     son_gorsel_urls: list[str] = field(default_factory=list)
