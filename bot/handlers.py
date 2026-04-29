@@ -143,10 +143,10 @@ CAFE_OUTPUT_SECENEKLER = [
     ("co_yasamtarzi",   "Yaşam Tarzı",      "in_use"),
 ]
 
-# Aspect ratio: Instagram post (4:5) veya Story (9:16)
+# Aspect ratio: Cafe / restoran akışında sadece 4:3 ve 1:1 — Story YOK
 CAFE_ASPECT_BUTONLARI = [
-    ("ca_post",  "Post (4:5) 📱"),
-    ("ca_story", "Story (9:16) 📲"),
+    ("ca_landscape", "Yatay (4:3) 🖼"),
+    ("ca_square",    "Kare (1:1) ◼"),
 ]
 
 CAFE_OUTPUT_ONAY_BUTONLARI = [
@@ -251,11 +251,26 @@ def handle_message(msg: dict):
         if msg_type == "text":
             body = msg.get("text", {}).get("body", "").strip()
             prompt = None if body.lower() in ("atla", "geç", "-", "") else body
-            store.update(phone, user_prompt=prompt, state=GORSEL_BEKLE)
-            if prompt:
-                wa.send_text(phone, f"Prompt kaydedildi ✅\n\n{MSG_FOTO_BEKLE}")
+
+            if session.kategori == KAT_CAFE:
+                # Cafe: prompt sonrası aspect (4:3 / 1:1) seçimi
+                store.update(phone, user_prompt=prompt, state=CAFE_ASPECT_SECIM)
+                if prompt:
+                    wa.send_text(phone, "Prompt kaydedildi ✅")
+                wa.send_text(
+                    phone,
+                    "Hangi formatta üretelim? 📐\n\n"
+                    "🖼 *Yatay (4:3)* — geniş sahne, masa üstü düzenler\n"
+                    "◼ *Kare (1:1)* — Instagram feed için klasik kare",
+                )
+                wa.send_buttons(phone, "Tercihini seç:", CAFE_ASPECT_BUTONLARI)
             else:
-                wa.send_text(phone, MSG_FOTO_BEKLE)
+                # Giyim: prompt sonrası foto bekle
+                store.update(phone, user_prompt=prompt, state=GORSEL_BEKLE)
+                if prompt:
+                    wa.send_text(phone, f"Prompt kaydedildi ✅\n\n{MSG_FOTO_BEKLE}")
+                else:
+                    wa.send_text(phone, MSG_FOTO_BEKLE)
         else:
             wa.send_text(phone, "Lütfen metni yaz veya *atla* yaz. ✍️")
         return
@@ -478,32 +493,25 @@ def _handle_selection(phone: str, state: str, selection: str):
             _goster_istatistik(phone)
         return
 
-    # Cafe / restoran: çıktı türleri seçim onayı
+    # Cafe / restoran: çıktı türleri (3 seçenek) seçim onayı → üretimi başlat
     if state == CAFE_OUTPUT_ONAY:
         if selection == "co_onay_tamam":
-            store.set_state(phone, CAFE_ASPECT_SECIM)
-            wa.send_text(
-                phone,
-                "Hangi formatta üretelim? 📐\n\n"
-                "📱 *Post (4:5)* — Instagram feed için ideal\n"
-                "📲 *Story (9:16)* — Hikayeler ve Reels için",
-            )
-            wa.send_buttons(phone, "Tercihini seç:", CAFE_ASPECT_BUTONLARI)
+            _run_cafe_generation(phone)
         elif selection == "co_onay_degistir":
             _send_cafe_output_secim(phone)
         else:
             _resend_current_menu(phone, state)
         return
 
-    # Cafe / restoran: aspect ratio seçimi
+    # Cafe / restoran: aspect ratio seçimi (sadece 4:3 ve 1:1 — Story YOK)
     if state == CAFE_ASPECT_SECIM:
-        aspect_map = {"ca_post": "instagram_post", "ca_story": "story"}
+        aspect_map = {"ca_landscape": "landscape", "ca_square": "square"}
         aspect = aspect_map.get(selection)
         if aspect is None:
             _resend_current_menu(phone, state)
             return
-        store.update(phone, food_aspect_preset=aspect, state=GORSEL_BEKLE)
-        wa.send_text(phone, MSG_FOTO_BEKLE)
+        store.update(phone, food_aspect_preset=aspect)
+        _send_cafe_output_secim(phone)
         return
 
     # Tarih onayı
@@ -587,42 +595,46 @@ def _handle_tarih_yazi(phone: str, body: str):
 
 # ── Görsel işleme (background thread'de çalışır) ─────────────────────────────
 def _handle_gorsel(phone: str, msg: dict):
+    """Foto alındığında çağrılır.
+
+    - giyim: foto + tüm seçimler hazır → hemen üretim başlatılır
+    - cafe:  foto saklanır, prompt sorulur (üretim output seçim sonrasında)
+    """
     session = store.get(phone)
-    store.set_state(phone, ISLEM_BEKLE)
 
     img_bytes = wa.download_image(msg["image"]["id"])
     if not img_bytes:
-        store.set_state(phone, GORSEL_BEKLE)
         wa.send_text(phone, "Fotoğrafı alamadım, lütfen tekrar gönderir misin? 📸")
         return
 
+    if session.kategori == KAT_CAFE:
+        # Cafe akışı: foto → prompt → aspect → output → üretim
+        store.update(phone, pending_image_bytes=img_bytes, state=PROMPT_YAZI)
+        wa.send_text(phone, "Fotoğrafın alındı ✅")
+        wa.send_text(
+            phone,
+            "Sahne veya atmosfer tarif etmek ister misin? (Opsiyonel)\n\n"
+            "Örnek: _sıcak ışık, ahşap masa, sabah kahvaltısı_\n\n"
+            "Atlamak için *atla* yaz.",
+        )
+        return
+
+    # Giyim akışı: foto + tüm seçimler hazır → hemen üret
+    store.set_state(phone, ISLEM_BEKLE)
     wa.send_text(phone, "Fotoğrafın alındı ✅")
     wa.send_text(
         phone,
         "Yapay zeka görselini oluşturuyor... 🎨\nBu 1-2 dakika sürebilir.",
     )
-
-    if session.kategori == KAT_CAFE:
-        # Food pipeline: studio / ingredients / in_use görselleri
-        result, job_id, category = backend.generate_food_images(
-            bot_token=session.bot_token,
-            image_bytes=img_bytes,
-            post_types=session.secili_food_post_tipleri or None,
-            aspect_preset=session.food_aspect_preset or "instagram_post",
-        )
-        if category:
-            logger.info(f"[{phone}] Food kategori tespit edildi: {category}")
-    else:
-        # Giyim pipeline: tryon / orijinal
-        result, job_id = backend.generate_images(
-            bot_token=session.bot_token,
-            image_bytes=img_bytes,
-            enhancement=session.enhancement or "none",
-            cinsiyet=session.cinsiyet,
-            yas_grubu=session.yas_grubu,
-            user_prompt=session.user_prompt,
-            post_types=session.secili_post_tipleri or None,
-        )
+    result, job_id = backend.generate_images(
+        bot_token=session.bot_token,
+        image_bytes=img_bytes,
+        enhancement=session.enhancement or "none",
+        cinsiyet=session.cinsiyet,
+        yas_grubu=session.yas_grubu,
+        user_prompt=session.user_prompt,
+        post_types=session.secili_post_tipleri or None,
+    )
 
     # Kullanıcı "iptal" yazmışsa state ANA_MENU'ye dönmüştür
     if store.get(phone).state == ANA_MENU:
@@ -644,19 +656,74 @@ def _handle_gorsel(phone: str, msg: dict):
     wa.send_buttons(phone, "Görsellerin hazır! Beğendin mi?", SONUC_BUTONLARI)
 
 
+def _run_cafe_generation(phone: str):
+    """Cafe akışı: tüm tercihler toplandıktan sonra food pipeline üretimini başlat."""
+    session = store.get(phone)
+    img_bytes = session.pending_image_bytes
+    if not img_bytes:
+        wa.send_text(phone, "Fotoğraf bulunamadı, baştan başlayalım 📸")
+        store.set_state(phone, GORSEL_BEKLE)
+        wa.send_text(phone, MSG_FOTO_BEKLE)
+        return
+
+    store.set_state(phone, ISLEM_BEKLE)
+    wa.send_text(
+        phone,
+        "Yapay zeka görselini oluşturuyor... 🎨\nBu 1-2 dakika sürebilir.",
+    )
+
+    result, job_id, category = backend.generate_food_images(
+        bot_token=session.bot_token,
+        image_bytes=img_bytes,
+        post_types=session.secili_food_post_tipleri or None,
+        aspect_preset=session.food_aspect_preset or "square",
+    )
+    if category:
+        logger.info(f"[{phone}] Food kategori tespit edildi: {category}")
+
+    # Üretim biter bitmez foto'yu bellekten at
+    store.update(phone, pending_image_bytes=None)
+
+    if store.get(phone).state == ANA_MENU:
+        logger.info(f"[{phone}] Üretim tamamlandı ama kullanıcı iptal etti — sonuçlar atılıyor")
+        return
+
+    if not result:
+        wa.send_text(phone, MSG_BACKEND_HATA)
+        store.set_state(phone, ANA_MENU)
+        wa.send_buttons(phone, "Ne yapmak istersin?", ANA_MENU_BUTONLARI)
+        return
+
+    store.update(phone, son_gorsel_urls=result, son_job_id=job_id)
+    for i, url in enumerate(result, 1):
+        wa.send_image_url(
+            phone, url, f"Görsel {i}/{len(result)}" if len(result) > 1 else ""
+        )
+
+    store.update(phone, state=SONUC_ONAY)
+    wa.send_buttons(phone, "Görsellerin hazır! Beğendin mi?", SONUC_BUTONLARI)
+
+
 # ── Yardımcılar ───────────────────────────────────────────────────────────────
 def _start_content_flow(phone: str):
     """Kategoriye göre içerik üretim akışını başlat.
 
-    giyim       → cinsiyet → yaş → enhancement → post_types → prompt → foto
-    cafe_restoran → output seçim → aspect → foto
+    giyim         → cinsiyet → yaş → enhancement → post_types → prompt → foto
+    cafe_restoran → foto → prompt → aspect (4:3 / 1:1) → output seçim → üretim
     """
     session = store.get(phone)
     if session.kategori == KAT_CAFE:
         # Önceki turun seçimlerini sıfırla
-        store.update(phone, secili_food_post_tipleri=[], food_aspect_preset=None)
+        store.update(
+            phone,
+            secili_food_post_tipleri=[],
+            food_aspect_preset=None,
+            user_prompt=None,
+            pending_image_bytes=None,
+            state=GORSEL_BEKLE,
+        )
         wa.send_text(phone, "Cafe / restoran içeriği oluşturuyoruz ☕")
-        _send_cafe_output_secim(phone)
+        wa.send_text(phone, MSG_FOTO_BEKLE)
         return
 
     # Default: giyim akışı
@@ -963,6 +1030,6 @@ def _resend_current_menu(phone: str, state: str):
             phone, "Seçilen türleri onaylıyor musun?", CAFE_OUTPUT_ONAY_BUTONLARI
         ),
         CAFE_ASPECT_SECIM: lambda: wa.send_buttons(
-            phone, "Hangi formatta üretelim?", CAFE_ASPECT_BUTONLARI
+            phone, "Hangi formatta üretelim? (Yatay 4:3 / Kare 1:1)", CAFE_ASPECT_BUTONLARI
         ),
     }.get(state, lambda: None)()

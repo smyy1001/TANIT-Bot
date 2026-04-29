@@ -87,7 +87,8 @@ class UserSession:
 
     # Cafe / restoran (food pipeline) tercihleri
     secili_food_post_tipleri: list[str] = field(default_factory=list)  # studio/ingredients/in_use altkümesi
-    food_aspect_preset: Optional[str] = None  # "instagram_post" | "story"
+    food_aspect_preset: Optional[str] = None  # "square" (1:1) | "landscape" (4:3) — Story cafe akışında yok
+    pending_image_bytes: Optional[bytes] = None  # Cafe akışında foto önce alınır, üretim sonra olur
 
     # Sonuç
     son_gorsel_urls: list[str] = field(default_factory=list)
