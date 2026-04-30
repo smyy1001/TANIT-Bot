@@ -213,8 +213,8 @@ def handle_message(msg: dict):
 
     # Button-reply states
     _BTN_ONLY = (
-        ANA_MENU, ENHANCE_SECIM, POST_TIPI_ONAY, SONUC_ONAY, ACIKLAMA_ONAY, PLAN_SECIM,
-        CAFE_OUTPUT_ONAY, CAFE_ASPECT_SECIM, "TARIH_ONAY",
+        ANA_MENU, POST_TIPI_ONAY, SONUC_ONAY, ACIKLAMA_ONAY, PLAN_SECIM,
+        CAFE_OUTPUT_ONAY, "TARIH_ONAY",
     )
     if session.state in _BTN_ONLY:
         if msg_type == "interactive":
@@ -253,17 +253,11 @@ def handle_message(msg: dict):
             prompt = None if body.lower() in ("atla", "geç", "-", "") else body
 
             if session.kategori == KAT_CAFE:
-                # Cafe: prompt sonrası aspect (4:3 / 1:1) seçimi
-                store.update(phone, user_prompt=prompt, state=CAFE_ASPECT_SECIM)
+                # Cafe: prompt sonrası direkt output seçimine geç (aspect sorusu yok)
+                store.update(phone, user_prompt=prompt, food_aspect_preset="square")
                 if prompt:
                     wa.send_text(phone, "Prompt kaydedildi ✅")
-                wa.send_text(
-                    phone,
-                    "Hangi formatta üretelim? 📐\n\n"
-                    "🖼 *Yatay (4:3)* — geniş sahne, masa üstü düzenler\n"
-                    "◼ *Kare (1:1)* — Instagram feed için klasik kare",
-                )
-                wa.send_buttons(phone, "Tercihini seç:", CAFE_ASPECT_BUTONLARI)
+                _send_cafe_output_secim(phone)
             else:
                 # Giyim: prompt sonrası foto bekle
                 store.update(phone, user_prompt=prompt, state=GORSEL_BEKLE)
@@ -400,25 +394,7 @@ def _handle_selection(phone: str, state: str, selection: str):
         if yas == "INVALID":
             _resend_current_menu(phone, state)
             return
-        store.update(phone, yas_grubu=yas, state=ENHANCE_SECIM)
-        wa.send_text(
-            phone,
-            "Görselinizi nasıl işleyelim?\n\n"
-            "✨ *Yapay Zeka Sihri* — kıyafetinizi bir Yapay Zeka ile güzelleştirin\n"
-            "📷 *Orijinal* — fotoğrafınız olduğu gibi paylaşın",
-        )
-        wa.send_buttons(phone, "Tercihini seç:", ENHANCE_BUTONLARI)
-        return
-
-    # Step 4: Enhancement type
-    if state == ENHANCE_SECIM:
-        if selection == "btn_tryon":
-            store.update(phone, enhancement="tryon")
-        elif selection == "btn_orijinal":
-            store.update(phone, enhancement="none")
-        else:
-            _resend_current_menu(phone, state)
-            return
+        store.update(phone, yas_grubu=yas, enhancement="tryon")
         _send_post_tipi_secim(phone)
         return
 
@@ -501,17 +477,6 @@ def _handle_selection(phone: str, state: str, selection: str):
             _send_cafe_output_secim(phone)
         else:
             _resend_current_menu(phone, state)
-        return
-
-    # Cafe / restoran: aspect ratio seçimi (sadece 4:3 ve 1:1 — Story YOK)
-    if state == CAFE_ASPECT_SECIM:
-        aspect_map = {"ca_landscape": "landscape", "ca_square": "square"}
-        aspect = aspect_map.get(selection)
-        if aspect is None:
-            _resend_current_menu(phone, state)
-            return
-        store.update(phone, food_aspect_preset=aspect)
-        _send_cafe_output_secim(phone)
         return
 
     # Tarih onayı
@@ -855,29 +820,51 @@ def _goster_planlar(phone: str):
 
 def _goster_istatistik(phone: str):
     session = store.get(phone)
-    summary = backend.get_summary(session.bot_token)
-    if not summary:
+
+    if not session.has_instagram_account:
+        wa.send_text(
+            phone,
+            "📊 *İstatistikler*\n\n"
+            "Instagram hesabın henüz bağlı değil.\n\n"
+            "İstatistiklerini görmek için profil sayfandan Instagram Business hesabını bağla. 🔗",
+        )
+        wa.send_buttons(phone, "Ne yapmak istersin?", ANA_MENU_BUTONLARI)
+        return
+
+    insights = backend.get_insights(session.bot_token)
+    if insights is None:
         wa.send_text(phone, "Bilgiler alınamadı. Lütfen tekrar dene. 😔")
         wa.send_buttons(phone, "Ne yapmak istersin?", ANA_MENU_BUTONLARI)
         return
 
-    has_ig = bool(summary.get("has_instagram_account", session.has_instagram_account))
-    if has_ig != session.has_instagram_account:
-        store.update(phone, has_instagram_account=has_ig)
+    if not insights.get("available"):
+        wa.send_text(
+            phone,
+            "📊 *İstatistikler*\n\n"
+            "Instagram hesabın bağlı değil ya da istatistik izni verilmemiş.\n\n"
+            "Profil sayfandan Instagram Business hesabını bağla. 🔗",
+        )
+        wa.send_buttons(phone, "Ne yapmak istersin?", ANA_MENU_BUTONLARI)
+        return
 
-    published = summary.get("published_count", 0)
-    scheduled = summary.get("scheduled_count", 0)
-    draft_count = summary.get("draft_count", 0)
+    def _fmt(val) -> str:
+        return str(val) if val is not None else "-"
+
+    username = insights.get("username")
+    baslik = f"📊 *İstatistikler*" + (f" — @{username}" if username else "")
 
     wa.send_text(
         phone,
-        f"📊 *Hesap Özeti*\n\n"
-        f"✅ Yayınlanan içerik: *{published}*\n"
-        f"📅 Planlanan içerik: *{scheduled}*\n"
-        f"📝 Taslak: *{draft_count}*",
+        f"{baslik}\n\n"
+        f"👥 Takipçi: *{_fmt(insights.get('followers_count'))}*\n"
+        f"➡️ Takip: *{_fmt(insights.get('follows_count'))}*\n"
+        f"🖼 Gönderi: *{_fmt(insights.get('media_count'))}*\n\n"
+        f"_Son 30 gün:_\n"
+        f"👁 Profil ziyareti: *{_fmt(insights.get('profile_views_30d'))}*\n"
+        f"📡 Erişim: *{_fmt(insights.get('reach_30d'))}*\n"
+        f"💬 Etkileşim: *{_fmt(insights.get('total_interactions_30d'))}*\n"
+        f"🤝 Etkileşen hesap: *{_fmt(insights.get('accounts_engaged_30d'))}*",
     )
-    if not has_ig:
-        wa.send_text(phone, MSG_NO_INSTAGRAM)
     wa.send_buttons(phone, "Ne yapmak istersin?", ANA_MENU_BUTONLARI)
 
 
@@ -1004,9 +991,6 @@ def _resend_current_menu(phone: str, state: str):
         YAS_SECIM: lambda: wa.send_list(
             phone, "Hedef yaş grubu?", "Seç", YAS_ROWS
         ),
-        ENHANCE_SECIM: lambda: wa.send_buttons(
-            phone, "Görsel işleme tercihini seç:", ENHANCE_BUTONLARI
-        ),
         POST_TIPI_SECIM: lambda: _send_post_tipi_secim(phone),
         POST_TIPI_ONAY:  lambda: wa.send_buttons(
             phone,
@@ -1028,8 +1012,5 @@ def _resend_current_menu(phone: str, state: str):
         CAFE_OUTPUT_SECIM: lambda: _send_cafe_output_secim(phone),
         CAFE_OUTPUT_ONAY:  lambda: wa.send_buttons(
             phone, "Seçilen türleri onaylıyor musun?", CAFE_OUTPUT_ONAY_BUTONLARI
-        ),
-        CAFE_ASPECT_SECIM: lambda: wa.send_buttons(
-            phone, "Hangi formatta üretelim? (Yatay 4:3 / Kare 1:1)", CAFE_ASPECT_BUTONLARI
         ),
     }.get(state, lambda: None)()

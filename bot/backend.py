@@ -115,6 +115,28 @@ def get_summary(bot_token: str) -> dict | None:
         return None
 
 
+# ── Instagram istatistikleri ──────────────────────────────────────────────────
+
+def get_insights(bot_token: str) -> dict | None:
+    """Bot JWT ile Instagram istatistiklerini çek.
+
+    available=True → istatistikler var (IG bağlı ve scope tamam)
+    available=False → IG bağlı değil veya scope eksik
+    None            → ağ/sunucu hatası
+    """
+    try:
+        r = requests.get(
+            f"{BACKEND_URL}/api/bot/insights",
+            headers={"Authorization": f"Bearer {bot_token}"},
+            timeout=15,
+        )
+        r.raise_for_status()
+        return r.json()
+    except Exception as e:
+        logger.error(f"Insights hatası: {e}")
+        return None
+
+
 # ── Caption üretme ────────────────────────────────────────────────────────────
 
 def generate_caption(
