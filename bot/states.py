@@ -96,6 +96,8 @@ class UserSession:
     son_aciklama: Optional[str] = None
     son_scheduled_at: Optional[str] = None  # ISO-8601 UTC, planlama seçilince set edilir
 
+    lang: str = "tr"  # "tr" | "en" — kullanıcı tercih ettiğinde değişir
+
     hata_sayaci: int = 0
 
 
