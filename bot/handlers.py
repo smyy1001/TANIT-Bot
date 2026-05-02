@@ -60,6 +60,50 @@ MSG_IPTAL = (
     "İşlem iptal edildi 🚫\n"
     "Yeni bir içerik oluşturmak için herhangi bir mesaj gönder."
 )
+
+MSG_YARDIM = """\
+📖 *TANIT WhatsApp Botu — Kullanım Kılavuzu*
+
+*Ana Menü*
+Herhangi bir mesaj gönderdiğinde ana menü açılır:
+• 🎨 *İçerik oluştur* — Yeni bir post üret ve paylaş
+• 📅 *Planlarım* — Planlanmış içeriklerini ve taslaklarını gör
+• 📊 *İstatistiklerim* — Instagram hesap istatistiklerini gör
+
+━━━━━━━━━━━━━━━━━━━━━━
+👗 *Giyim İçerik Akışı*
+
+1. Hedef kitleni seç → cinsiyet + yaş grubu (atlanabilir)
+2. Post türlerini seç → numara yaz, örnek: _1 3_ veya _hepsi_
+3. Sahne / atmosfer tanımla → opsiyonel, *atla* yazarak geçebilirsin
+4. Ürün fotoğrafını gönder 📸
+5. Yapay zeka görseli oluşturur (1–2 dk) → beğen ya da tekrar üret
+6. Açıklamayı onayla, düzenle ya da yeniden üret
+7. Paylaş: *Şimdi*, *Planla* veya *Taslak kaydet*
+
+━━━━━━━━━━━━━━━━━━━━━━
+☕ *Cafe / Restoran İçerik Akışı*
+
+1. Ürün fotoğrafını gönder 📸
+2. Sahne tarif et → opsiyonel, *atla* yazarak geçebilirsin
+3. Görsel türlerini seç → Stüdyo / Malzemeler / Yaşam Tarzı
+4. Yapay zeka üretir → beğen ya da tekrar üret
+5. Açıklama → onay / düzenleme / yeniden üretim
+6. Paylaş: *Şimdi*, *Planla* veya *Taslak kaydet*
+
+━━━━━━━━━━━━━━━━━━━━━━
+📅 *Planlama*
+Tarih ve saati şu formatta yaz: *GG.AA.YYYY SS:DD*
+Örnek: _25.05.2026 18:00_
+⚡ En iyi paylaşım saatleri: 09:00 · 18:00 · 21:00
+
+━━━━━━━━━━━━━━━━━━━━━━
+⌨️ *Hızlı Komutlar*
+• *iptal* — aktif işlemi durdur, ana menüye dön
+• *yardım* — bu kılavuzu tekrar göster
+
+❓ Sorun mu var? → support@tanit.app\
+"""
 MSG_FOTO_BEKLE = "Harika! Şimdi ürün fotoğrafını gönder 📸"
 MSG_BACKEND_HATA = "Görsel oluşturulamadı. Lütfen tekrar dene. 😔"
 MSG_ANLAYAMADIM = "Lütfen aşağıdaki seçeneklerden birini kullan. 👇"
@@ -77,7 +121,7 @@ MSG_NO_INSTAGRAM_AT_PUBLISH = (
 
 # ── Menü verileri ─────────────────────────────────────────────────────────────
 ANA_MENU_BUTONLARI = [
-    ("menu_icerik",   "İçerik oluştur 🎨"),
+    ("menu_icerik",   "İçerik Oluştur 🎨"),
     ("menu_planlar",  "Planlarım 📅"),
     ("menu_istatistik", "İstatistiklerim 📊"),
 ]
@@ -163,15 +207,20 @@ def handle_message(msg: dict):
 
     logger.info(f"[{phone}] state={session.state} type={msg_type}")
 
-    # ── Global iptal komutu ────────────────────────────────────────────────────
+    # ── Global komutlar ───────────────────────────────────────────────────────
     if msg_type == "text":
         body = msg.get("text", {}).get("body", "").strip().lower()
-        if body in ("iptal", "İptal", "Iptal", "vazgeç", "sıfırla"):
+        if body in ("iptal","ıptal", "İptal", "Iptal", "vazgeç"):
             if session.state not in (GIRIS, ANA_MENU, BEKLE_EMAIL):
                 store.update(phone, state=ANA_MENU)
                 wa.send_text(phone, MSG_IPTAL)
                 wa.send_buttons(phone, "Ne yapmak istersin?", ANA_MENU_BUTONLARI)
                 return
+        if body in ("yardım", "yardim", "help", "yardım al", "Yardım", "Yardim", "Help"):
+            wa.send_text(phone, MSG_YARDIM)
+            if session.state == ANA_MENU:
+                wa.send_buttons(phone, "Ne yapmak istersin?", ANA_MENU_BUTONLARI)
+            return
 
     if session.state == GIRIS:
         _handle_giris(phone)
@@ -350,7 +399,8 @@ def _auth_success(phone: str, res: dict):
         phone,
         f"Hoş geldiniz! 👋 Hesabınız doğrulandı ✅\n"
         f"Hesap türü: *{kat_isim}* ({industry or 'Genel'})\n\n"
-        f"💡 İstediğin zaman *iptal* yazarak ana menüye dönebilirsin.",
+        f"💡 *Yardım* yazarak kullanım kılavuzunu tekrar görüntüleyebilirsin.\n"
+        f"💡 *İptal* yazarak ana menüye dönebilirsin.",
     )
     if not has_ig:
         wa.send_text(phone, MSG_NO_INSTAGRAM)
@@ -788,31 +838,35 @@ def _goster_planlar(phone: str):
 
     lines = []
 
+    # ── Planlanmış içerikler ──────────────────────────────────────────────────
+    lines.append("━━━ 📅 *PLANLANMIŞ İÇERİKLER* ━━━")
     if scheduled_count == 0:
         lines.append("Planlanmış içeriğin bulunmuyor. 📭")
     else:
-        lines.append(f"📅 *Planlanmış İçerikler* ({scheduled_count} adet)\n")
-        for item in upcoming:
+        lines.append(f"Instagram'da belirli bir tarihte yayınlanmak üzere zamanlanmış {scheduled_count} içeriğin var.\n")
+        for i, item in enumerate(upcoming, 1):
             try:
                 dt_utc = datetime.fromisoformat(item["scheduled_at"].replace("Z", "+00:00"))
                 dt_tr = dt_utc.astimezone(TR_TZ)
                 dt_str = dt_tr.strftime("%d %b %Y, %H:%M") + " (TR)"
             except Exception:
                 dt_str = item.get("scheduled_at", "")
-            caption_preview = (item.get("caption") or "")[:50]
-            if len(item.get("caption") or "") > 50:
+            caption_preview = (item.get("caption") or "")[:60]
+            if len(item.get("caption") or "") > 60:
                 caption_preview += "..."
-            lines.append(f"🕐 {dt_str}\n_{caption_preview}_")
+            lines.append(f"*{i}.* 🕐 {dt_str}\n   _{caption_preview or 'Açıklama yok'}_")
 
+    # ── Taslaklar ─────────────────────────────────────────────────────────────
+    lines.append("\n━━━ 📝 *TASLAKLAR* ━━━")
     if draft_count == 0:
-        lines.append("\nTaslağın bulunmuyor. 📭")
+        lines.append("Kaydedilmiş taslağın bulunmuyor. 📭")
     else:
-        lines.append(f"\n📝 *Taslaklar* ({draft_count} adet)\n")
-        for d in drafts:
+        lines.append(f"Henüz yayın tarihi belirlenmemiş, düzenlemeye devam edebileceğin {draft_count} taslağın var.\n")
+        for i, d in enumerate(drafts, 1):
             caption = (d.get("caption") or "")[:60]
             if len(d.get("caption") or "") > 60:
                 caption += "..."
-            lines.append(f"— _{caption or 'Açıklama yok'}_")
+            lines.append(f"*{i}.* _{caption or 'Açıklama yok'}_")
 
     wa.send_text(phone, "\n".join(lines))
     wa.send_buttons(phone, "Ne yapmak istersin?", ANA_MENU_BUTONLARI)
